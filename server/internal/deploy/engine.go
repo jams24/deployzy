@@ -699,7 +699,24 @@ func (e *Engine) Deploy(ctx context.Context, project *db.Project) error {
 	e.logMsg(ctx, project.ID, "Build successful", "build")
 
 	// Find an available host port on the build target (local or remote BYOC).
-	portFree := func(p int) bool { return !isPortInUseOn(ctx, runner, p) }
+	// A port is only free if BOTH the OS isn't using it AND no other active
+	// project row on this host already routes to it. The DB check is essential:
+	// a slept/dead container frees its OS port while its project row still points
+	// at it, so reusing that port would make that subdomain serve THIS new
+	// container (cross-tenant mismatch, e.g. nanoo → premiumsignal, 2026-11-26).
+	portFree := func(p int) bool {
+		if isPortInUseOn(ctx, runner, p) {
+			return false
+		}
+		claimed, err := e.db.PortClaimedByOtherActiveProject(ctx, p, project.ID, project.WorkerServerID)
+		if err != nil {
+			// Don't block deploys on a transient DB error — fall back to the OS
+			// check (the reconciler still heals any collision that slips through).
+			e.log.Warn().Err(err).Int("port", p).Msg("port-claim check failed; using OS check only")
+			return true
+		}
+		return !claimed
+	}
 	hostPort := 10100 + rand.Intn(900)
 	for i := 0; i < 50; i++ {
 		if portFree(hostPort) {

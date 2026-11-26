@@ -72,6 +72,16 @@ func (s *DBQuotaSweeper) sweep(ctx context.Context) {
 		s.log.Warn().Int64("count", n).Msg("marked stale provisioning services as error")
 	}
 
+	// Heal subdomain→container port collisions: when two active projects on the
+	// same host share a port (a slept/dead container's port got reused), the
+	// stale one is serving the wrong app. Stop it so it 502s instead.
+	if stopped, err := s.db.ReconcilePortCollisions(ctx); err != nil {
+		s.log.Warn().Err(err).Msg("port-collision reconcile failed")
+	} else if len(stopped) > 0 {
+		s.log.Warn().Strs("subdomains", stopped).Int("count", len(stopped)).
+			Msg("stopped stale projects that shared a host port (cross-serving guard)")
+	}
+
 	rows, err := s.db.Pool.Query(ctx, `
 		SELECT svc.id, svc.db_name, svc.db_user, u.plan, svc.over_quota,
 		       CASE WHEN COALESCE(u.is_admin, false) THEN -1 ELSE COALESCE(pl.max_db_size_mb, 1024) END AS plan_max_mb

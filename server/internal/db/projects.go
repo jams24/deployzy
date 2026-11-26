@@ -182,6 +182,72 @@ func (d *DB) UpdateProjectStatus(ctx context.Context, projectID, status, contain
 	return err
 }
 
+// PortClaimedByOtherActiveProject reports whether another active project (not
+// excludeProjectID) on the SAME host already routes to this container_port — via
+// its own row or a multi-service sibling route. The OS-level portFree check is
+// NOT enough: a free-tier project that idle-sleeps keeps status='running' with
+// its container_port while its container is stopped (so the OS port is free),
+// and a crashed/rebooted container frees its port while the row still routes to
+// it. Reusing such a port makes that project's subdomain serve THIS new
+// container's content — a cross-tenant mismatch (e.g. nanoo.deployzy.app served
+// the premiumsignal app, 2026-11-26). Ports are per-host, so two projects on
+// different workers may share a number safely.
+func (d *DB) PortClaimedByOtherActiveProject(ctx context.Context, port int, excludeProjectID, workerServerID string) (bool, error) {
+	var n int
+	err := d.Pool.QueryRow(ctx, `
+		SELECT
+		  (SELECT count(*) FROM projects
+		    WHERE container_port = $1 AND id <> $2
+		      AND status IN ('running','building')
+		      AND COALESCE(worker_server_id::text,'') = $3)
+		+ (SELECT count(*) FROM service_routes sr
+		     JOIN projects p ON p.id = sr.project_id
+		    WHERE sr.host_port = $1 AND sr.project_id <> $2
+		      AND p.status IN ('running','building')
+		      AND COALESCE(p.worker_server_id::text,'') = $3)`,
+		port, excludeProjectID, workerServerID,
+	).Scan(&n)
+	return n > 0, err
+}
+
+// ReconcilePortCollisions heals existing cross-serving: when two or more active
+// projects on the SAME host share a container_port (a dead/slept container's
+// port got reused before the stale row was cleaned up), the most recently
+// DEPLOYED project owns the port — the others are stale and would serve the
+// wrong app, so they're marked 'stopped' (their subdomains then 502 honestly
+// until the owner redeploys, instead of silently serving someone else's site).
+// Ordering uses last_deploy_at, which tracks the actual port grab (an idle wake
+// bumps updated_at but not last_deploy_at). Returns the stopped subdomains.
+func (d *DB) ReconcilePortCollisions(ctx context.Context) ([]string, error) {
+	rows, err := d.Pool.Query(ctx, `
+		WITH ranked AS (
+		  SELECT id, subdomain,
+		         row_number() OVER (
+		           PARTITION BY COALESCE(worker_server_id::text,''), container_port
+		           ORDER BY last_deploy_at DESC NULLS LAST, updated_at DESC
+		         ) AS rn
+		    FROM projects
+		   WHERE status IN ('running','building') AND container_port > 0
+		)
+		UPDATE projects p
+		   SET status = 'stopped', updated_at = now()
+		  FROM ranked r
+		 WHERE p.id = r.id AND r.rn > 1
+		RETURNING p.subdomain`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var stopped []string
+	for rows.Next() {
+		var sub string
+		if err := rows.Scan(&sub); err == nil {
+			stopped = append(stopped, sub)
+		}
+	}
+	return stopped, rows.Err()
+}
+
 // SleepCandidate is a minimal projection for the idle sweeper — just what it
 // needs to decide and act, without loading the full project row.
 type SleepCandidate struct {
