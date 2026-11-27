@@ -60,10 +60,11 @@ func (s *Server) handleGetUserAIKeys(w http.ResponseWriter, r *http.Request) {
 		providers = append(providers, row)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"providers":   providers,
-		"keys":        keys,
-		"metering_on": billing.AICreditsEnabled(r.Context(), s.db),
-		"has_key":     len(keys) > 0,
+		"providers":      providers,
+		"keys":           keys,
+		"metering_on":    billing.AICreditsEnabled(r.Context(), s.db),
+		"has_key":        len(keys) > 0,
+		"platform_model": s.llm(r.Context()).Model, // the model the included Deployzy engine runs
 	})
 }
 

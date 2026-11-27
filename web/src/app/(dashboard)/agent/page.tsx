@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { ArrowUpIcon, BookOpenTextIcon, BugIcon, CaretDownIcon, CheckIcon, CircleNotchIcon, CpuIcon, DatabaseIcon, KeyIcon, PlusIcon, RocketLaunchIcon, SparkleIcon, WrenchIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react";
-import { IconTile, type IconTone } from "@/components/dashboard/kit";
+import { ArrowUpIcon, BookOpenTextIcon, BugIcon, CaretDownIcon, CheckIcon, CircleNotchIcon, DatabaseIcon, KeyIcon, PlusIcon, RocketLaunchIcon, SparkleIcon, WrenchIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { type IconTone } from "@/components/dashboard/kit";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
 
@@ -16,6 +16,14 @@ type Msg = {
   buildLogs?: BuildLog[];
   buildStatus?: { ok: boolean; url?: string; error?: string } | null;
   streaming?: boolean;
+};
+
+const toneText: Record<string, string> = {
+  brand: "text-emerald-500",
+  rose: "text-rose-500",
+  sky: "text-sky-500",
+  violet: "text-violet-500",
+  amber: "text-amber-500",
 };
 
 const suggestions: { icon: PhosphorIcon; tone: IconTone; title: string; text: string }[] = [
@@ -67,9 +75,11 @@ export default function AgentPage() {
   const [engines, setEngines] = useState<{ id: string; label: string; byok: boolean }[]>([{ id: "deployzy", label: "Deployzy (included)", byok: false }]);
   const [engine, setEngine] = useState("deployzy");
   const [engineOpen, setEngineOpen] = useState(false);
-  // Model picker (BYOK only): selectable models per provider + current choice.
+  // Model picker: selectable models per provider + current choice. The included
+  // Deployzy engine runs a single platform model (shown, not switchable).
   const [providerModels, setProviderModels] = useState<Record<string, { id: string; label: string }[]>>({});
   const [providerDefault, setProviderDefault] = useState<Record<string, string>>({});
+  const [platformModel, setPlatformModel] = useState("");
   const [model, setModel] = useState("");
   const [modelOpen, setModelOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -88,7 +98,19 @@ export default function AgentPage() {
     setModel(id); setModelOpen(false);
     try { localStorage.setItem("sm_agent_model_" + engine, id); } catch {}
   }
-  const modelLabel = (id: string) => (providerModels[engine] || []).find((m) => m.id === id)?.label || id;
+  // Friendly label for any model id, looked up across every provider's catalog.
+  const prettyModel = (id: string) => {
+    if (!id) return "Default model";
+    for (const list of Object.values(providerModels)) {
+      const hit = list.find((m) => m.id === id);
+      if (hit) return hit.label;
+    }
+    return id;
+  };
+  const activeModelLabel = engine === "deployzy" ? prettyModel(platformModel) : prettyModel(model);
+  const hour = new Date().getHours();
+  const greeting = hour < 5 ? "Working late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const firstName = name ? name.split(" ")[0] : "";
 
   const headers = () => ({
     Authorization: `Bearer ${localStorage.getItem("sm_token")}`,
@@ -111,6 +133,7 @@ export default function AgentPage() {
         const pd: Record<string, string> = {};
         for (const p of provs) { pm[p.id] = p.models || []; pd[p.id] = p.default_model || ""; }
         setProviderModels(pm); setProviderDefault(pd);
+        if (d?.platform_model) setPlatformModel(d.platform_model);
         const list = [{ id: "deployzy", label: "Deployzy (included)", byok: false }];
         for (const k of keys) list.push({ id: k.provider, label: labelOf(k.provider), byok: true });
         setEngines(list);
@@ -248,31 +271,46 @@ export default function AgentPage() {
               )}
             </div>
 
-            {/* Model picker — only for a BYOK engine that exposes selectable models */}
-            {engine !== "deployzy" && (providerModels[engine]?.length ?? 0) > 0 && (
-              <div className="relative">
-                <button type="button" onClick={() => setModelOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[var(--dz-hairline)] py-1 pl-2.5 pr-2 text-[12.5px] font-medium text-muted-foreground transition-colors hover:border-foreground/25">
-                  <CpuIcon className="h-3 w-3 opacity-70" />
-                  <span className="max-w-[8.5rem] truncate">{modelLabel(model)}</span>
-                  <CaretDownIcon className="h-3 w-3 opacity-60" />
-                </button>
-                {modelOpen && (
-                  <>
-                    <div className="fixed inset-0 z-10" onClick={() => setModelOpen(false)} />
-                    <div className="absolute bottom-full left-0 z-20 mb-1.5 w-56 rounded-[13px] border border-[var(--dz-hairline)] bg-card p-1 shadow-[0_18px_44px_-18px_rgb(0_0_0/0.4)]">
-                      {(providerModels[engine] || []).map((m) => (
+            {/* Model picker — always visible. On a BYOK engine it switches models;
+                on the included Deployzy engine it shows the platform model and a
+                link to bring your own key to unlock Claude / GPT / Gemini etc. */}
+            <div className="relative">
+              <button type="button" onClick={() => setModelOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--dz-hairline)] py-1 pl-2 pr-2 text-[12.5px] font-medium transition-colors hover:border-foreground/25">
+                <SparkleIcon className="h-3.5 w-3.5 text-brand" weight="fill" />
+                <span className="max-w-[9rem] truncate">{activeModelLabel}</span>
+                <CaretDownIcon className="h-3 w-3 opacity-60" />
+              </button>
+              {modelOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setModelOpen(false)} />
+                  <div className="absolute bottom-full left-0 z-20 mb-1.5 w-64 rounded-[13px] border border-[var(--dz-hairline)] bg-card p-1 shadow-[0_18px_44px_-18px_rgb(0_0_0/0.4)]">
+                    {engine === "deployzy" ? (
+                      <>
+                        <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium text-muted-foreground">Included model</div>
+                        <div className="flex w-full items-center justify-between rounded-[9px] px-2.5 py-[7px] text-[13px] font-medium">
+                          <span className="flex items-center gap-1.5"><SparkleIcon className="h-3 w-3 text-brand" weight="fill" /> {prettyModel(platformModel)}</span>
+                          <CheckIcon className="h-3.5 w-3.5" />
+                        </div>
+                        <div className="mx-1.5 my-1 h-px bg-[var(--dz-hairline)]" />
+                        <a href="/api-keys"
+                          className="flex w-full items-center gap-1.5 rounded-[9px] px-2.5 py-[7px] text-[13px] text-[var(--dz-green-strong)] hover:bg-foreground/[0.06] dark:text-brand">
+                          <KeyIcon className="h-3.5 w-3.5" /> Add a key to pick Claude, GPT…
+                        </a>
+                      </>
+                    ) : (
+                      (providerModels[engine] || []).map((m) => (
                         <button key={m.id} onClick={() => selectModel(m.id)}
                           className={`flex w-full items-center justify-between rounded-[9px] px-2.5 py-[7px] text-[13px] hover:bg-foreground/[0.06] ${model === m.id ? "font-medium" : ""}`}>
                           <span className="flex items-center gap-1.5"><SparkleIcon className="h-3 w-3 text-brand" weight="fill" /> {m.label}</span>
                           {model === m.id && <CheckIcon className="h-3.5 w-3.5" />}
                         </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
+                      ))
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
           <button onClick={() => send(input)} disabled={!input.trim() || busy}
             aria-label="Send"
@@ -290,24 +328,32 @@ export default function AgentPage() {
   return (
     <div className="flex flex-col h-[calc(100vh-64px)] max-w-3xl mx-auto w-full">
       {empty ? (
-        <div className="flex flex-1 flex-col items-center justify-start px-4 pt-[10vh]">
-          <Image src="/logo-mark.png" alt="" width={44} height={44} className="rounded-[13px]" priority />
-          <h1 className="mt-5 text-center text-[26px] font-semibold tracking-[-0.03em] sm:text-[28px]">
-            {name ? `Hi ${name.split(" ")[0]}` : "Deployzy Agent"}
-          </h1>
-          <p className="mt-1.5 text-center text-[15px] text-muted-foreground">What would you like to build or fix today?</p>
-          <div className="mt-7 w-full max-w-2xl">{composer}</div>
-          <div className="mt-7 grid w-full max-w-2xl gap-2.5 sm:grid-cols-2">
-            {suggestions.map((s) => (
-              <button key={s.title} type="button" onClick={() => send(s.text)}
-                className="group flex items-start gap-3 rounded-[16px] border border-[var(--dz-hairline)] bg-card p-3.5 text-left transition-[border-color,transform,box-shadow] duration-200 hover:-translate-y-px hover:border-foreground/15 hover:shadow-[0_10px_30px_-18px_rgb(0_0_0/0.35)]">
-                <IconTile icon={s.icon} tone={s.tone} size="sm" />
-                <span className="min-w-0 pt-px">
-                  <span className="block text-[13.5px] font-semibold tracking-[-0.01em]">{s.title}</span>
-                  <span className="mt-0.5 block text-[12.5px] leading-relaxed text-muted-foreground">{s.text}</span>
-                </span>
-              </button>
-            ))}
+        <div className="relative flex flex-1 flex-col justify-center px-5 pb-10 sm:px-8">
+          {/* soft brand glow behind the hero for depth */}
+          <div aria-hidden className="pointer-events-none absolute -top-8 left-2 h-52 w-52 rounded-full bg-brand/15 blur-[90px]" />
+          <div className="relative">
+            <div className="flex items-center gap-2.5">
+              <Image src="/logo-mark.png" alt="" width={40} height={40} className="rounded-[12px] shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]" priority />
+              <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--dz-green-strong)] dark:text-brand">Agent · Beta</span>
+            </div>
+            <h1 className="mt-6 text-[32px] font-semibold leading-[1.08] tracking-[-0.03em] sm:text-[40px]">
+              {greeting}{firstName ? `, ${firstName}` : ""},<br />
+              <span className="text-muted-foreground">what would you like to build?</span>
+            </h1>
+
+            {/* quick-start pills */}
+            <div className="mt-6 flex flex-wrap gap-2">
+              {suggestions.map((s) => (
+                <button key={s.title} type="button" onClick={() => send(s.text)}
+                  className="inline-flex items-center gap-2 rounded-full border border-[var(--dz-hairline)] bg-card py-2 pl-2.5 pr-3.5 text-[13px] font-medium transition-colors hover:border-foreground/20 hover:bg-foreground/[0.04]">
+                  <s.icon className={`h-4 w-4 ${toneText[s.tone] || "text-muted-foreground"}`} weight="duotone" />
+                  {s.title}
+                </button>
+              ))}
+            </div>
+
+            {/* composer */}
+            <div className="mt-6 max-w-2xl">{composer}</div>
           </div>
         </div>
       ) : (
