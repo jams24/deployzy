@@ -78,7 +78,13 @@ func (s *Server) handleProjectTerminalWS(w http.ResponseWriter, r *http.Request)
 	}
 	defer conn.Close()
 
-	ctx, cancel := context.WithCancel(r.Context())
+	// Detach from r.Context(): a hijacked WebSocket is long-lived, but the API
+	// http.Server cancels the request context ~30s in (ReadHeaderTimeout), which
+	// was tearing down the terminal (and its shell) mid-session — every shell died
+	// at exactly 30s. Real client disconnects are still caught by the socket
+	// read/write errors + the keepalive ping; this just stops the request timeout
+	// from killing an in-use shell.
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	cmd, localPTY := s.deployer.ShellExecCmd(ctx, project)
