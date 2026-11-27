@@ -66,3 +66,36 @@ func TestPythonDockerfileDepsFirst(t *testing.T) {
 		t.Errorf("custom install must keep the original template")
 	}
 }
+
+// TestBuildCacheMount verifies the framework build cache (the Vercel-style
+// incremental-build cache) is mounted per project, and that the legacy-builder
+// strip removes it cleanly along with the other cache mounts.
+func TestBuildCacheMount(t *testing.T) {
+	e := &Engine{}
+
+	node := e.generateDockerfile(&db.Project{ID: "proj-abc-123"}, "node")
+	if !strings.Contains(node, "target=/app/node_modules/.cache,id=build-") {
+		t.Errorf("node Dockerfile missing per-project build cache mount:\n%s", node)
+	}
+	next := e.generateDockerfile(&db.Project{ID: "proj-abc-123"}, "nextjs")
+	if !strings.Contains(next, "target=/app/.next/cache,id=build-") {
+		t.Errorf("nextjs Dockerfile missing .next/cache build mount:\n%s", next)
+	}
+	// Two different projects must get different cache ids (no cross-app sharing).
+	a := buildCacheMount("proj-a", "/app/node_modules/.cache")
+	b := buildCacheMount("proj-b", "/app/node_modules/.cache")
+	if a == b || a == "" {
+		t.Errorf("build cache id must be non-empty and per-project: %q vs %q", a, b)
+	}
+	// Empty scope (e.g. a project with no ID) yields no mount.
+	if buildCacheMount("", "/app/x") != "" {
+		t.Errorf("empty scope must yield no mount")
+	}
+	// Legacy builder strips every cache mount, including the build cache.
+	if legacyStrip.MatchString(legacyStrip.ReplaceAllString(node, "")) {
+		t.Errorf("legacy strip left a --mount behind in node Dockerfile")
+	}
+	if strings.Contains(legacyStrip.ReplaceAllString(next, ""), "--mount=") {
+		t.Errorf("legacy strip left a --mount behind in nextjs Dockerfile")
+	}
+}

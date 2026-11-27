@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"hash/fnv"
 	"math/rand"
 	"net"
 	"net/http"
@@ -597,9 +598,18 @@ func (e *Engine) Deploy(ctx context.Context, project *db.Project) error {
 	// protect) should build at full speed instead of being needlessly slowed.
 	cpuFlags := ""
 	if oldContainerID != "" {
-		cpuFlags = buildCPUFlags(hostCPUs(ctx, runner))
-		if cpuFlags != "" {
-			e.logMsg(ctx, project.ID, "Throttling build CPU so the live version stays responsive during the rebuild.", "build")
+		// Only throttle the build when the host is genuinely busy. The throttle
+		// exists to keep the live container responsive during a rebuild, but on
+		// an idle host it just slows the build for no benefit (the live app has
+		// plenty of spare cores). load1/cores is the per-core run-queue depth;
+		// >= 0.6 means real contention worth protecting against.
+		cores := hostCPUs(ctx, runner)
+		load := hostLoad1(ctx, runner)
+		if cores > 0 && load/float64(cores) >= 0.6 {
+			cpuFlags = buildCPUFlags(cores)
+			if cpuFlags != "" {
+				e.logMsg(ctx, project.ID, "Host is busy — throttling build CPU so the live version stays responsive during the rebuild.", "build")
+			}
 		}
 	}
 	// Prefer BuildKit (a persistent, memory-capped container builder) when the
@@ -1844,6 +1854,22 @@ func hostCPUs(ctx context.Context, runner *Runner) int {
 	return n
 }
 
+// hostLoad1 returns the host's 1-minute load average (the first field of
+// /proc/loadavg), or 0 if it can't be read. Used to make the build CPU throttle
+// load-aware so idle hosts build at full speed.
+func hostLoad1(ctx context.Context, runner *Runner) float64 {
+	out, err := runner.RunShell(ctx, "cat /proc/loadavg")
+	if err != nil {
+		return 0
+	}
+	fields := strings.Fields(string(out))
+	if len(fields) == 0 {
+		return 0
+	}
+	v, _ := strconv.ParseFloat(fields[0], 64)
+	return v
+}
+
 // buildCPUFlags returns docker-build CPU-limit flags that leave headroom so a
 // from-scratch build can't pin the host and starve the still-running old
 // container + proxy (which would 502 the live site during a redeploy). On a
@@ -2065,7 +2091,7 @@ func (e *Engine) generateDockerfile(project *db.Project, framework string) strin
 	case "nextjs":
 		installCmd := project.InstallCmd
 		if installCmd == "" {
-			installCmd = "npm ci"
+			installCmd = "npm ci --prefer-offline"
 		}
 		buildCmd := project.BuildCmd
 		if buildCmd == "" {
@@ -2084,9 +2110,9 @@ COPY . .
 RUN if [ -d "prisma" ]; then npx prisma generate; fi
 ENV NODE_OPTIONS="--max-old-space-size=1536"
 ENV NEXT_STATIC_GENERATION_TIMEOUT=120
-RUN %s
+RUN %s%s
 EXPOSE 3000
-CMD sh -c '%s && %s'`, nodeVer, npmQuietEnv, npmCacheMount(project.InstallCmd), installCmd, buildCmd, prismaPush, startCmd)
+CMD sh -c '%s && %s'`, nodeVer, npmQuietEnv, npmCacheMount(project.InstallCmd), installCmd, buildCacheMount(project.ID, "/app/.next/cache"), buildCmd, prismaPush, startCmd)
 
 	case "node":
 		// Install full deps (incl. dev) so TypeScript, bundlers, prisma, etc.
@@ -2097,7 +2123,7 @@ CMD sh -c '%s && %s'`, nodeVer, npmQuietEnv, npmCacheMount(project.InstallCmd), 
 		// explicitly below after all files are copied.
 		installCmd := project.InstallCmd
 		if installCmd == "" {
-			installCmd = "npm ci --ignore-scripts"
+			installCmd = "npm ci --ignore-scripts --prefer-offline"
 		}
 		startCmd := project.StartCmd
 		if startCmd == "" {
@@ -2106,9 +2132,12 @@ CMD sh -c '%s && %s'`, nodeVer, npmQuietEnv, npmCacheMount(project.InstallCmd), 
 		// Auto-detect build: explicit BuildCmd wins; otherwise run `npm run
 		// build` if package.json has one. Covers the 90% case of TypeScript
 		// repos whose start script references a compiled dist/.
-		buildLine := "RUN if grep -q '\"build\"' package.json 2>/dev/null; then npm run build; fi"
+		// A per-project build-cache mount keeps webpack/babel/tsc/vite
+		// incremental caches warm across rebuilds (node_modules/.cache).
+		bcm := buildCacheMount(project.ID, "/app/node_modules/.cache")
+		buildLine := "RUN " + bcm + "if grep -q '\"build\"' package.json 2>/dev/null; then npm run build; fi"
 		if project.BuildCmd != "" {
-			buildLine = "RUN " + project.BuildCmd
+			buildLine = "RUN " + bcm + project.BuildCmd
 		}
 		// Slim final stage: the build stage carries the native toolchain
 		// (python3/make/g++ ≈300 MB) and devDependencies; `npm prune` in a later
@@ -2334,9 +2363,9 @@ func msInstall(p msProc) string {
 	}
 	switch p.framework {
 	case "nextjs":
-		return "npm ci || npm install"
+		return "npm ci --prefer-offline || npm install --prefer-offline"
 	case "node":
-		return "npm ci --ignore-scripts || npm install --ignore-scripts"
+		return "npm ci --ignore-scripts --prefer-offline || npm install --ignore-scripts --prefer-offline"
 	case "python":
 		return "pip install --no-cache-dir -r requirements.txt 2>/dev/null || pip install --no-cache-dir . 2>/dev/null || true"
 	default:
@@ -2412,7 +2441,10 @@ func (e *Engine) generateMultiServiceDockerfile(project *db.Project, primaryFram
 		dir := safeDir(p.dir)
 		fmt.Fprintf(&b, "RUN cd /app/%s && %s\n", dir, msInstall(p))
 		if build := msBuild(p); build != "" {
-			fmt.Fprintf(&b, "RUN cd /app/%s && %s\n", dir, build)
+			// Keep each service's build cache (webpack/babel/tsc/next) warm across
+			// rebuilds — scoped per project+dir so services don't collide.
+			bcm := buildCacheMount(project.ID+"-"+dir, fmt.Sprintf("/app/%s/node_modules/.cache", dir))
+			fmt.Fprintf(&b, "RUN %scd /app/%s && %s\n", bcm, dir, build)
 		}
 	}
 	for _, p := range procs {
@@ -2575,4 +2607,24 @@ func npmCacheMount(customInstall string) string {
 		return ""
 	}
 	return "--mount=type=cache,target=/root/.npm "
+}
+
+// buildCacheMount returns a per-project BuildKit cache mount for a framework
+// build cache (e.g. .next/cache, node_modules/.cache) so `npm run build` is
+// INCREMENTAL across rebuilds instead of recompiling the whole app every time —
+// the single biggest win for Node/Next rebuilds (this is the trick Vercel/
+// Netlify use). Scoped per project (build caches aren't safe to share across
+// different apps) and sharing=locked (serialises concurrent same-project
+// rebuilds). The cache lives outside the image layer, so nothing extra ships.
+// Stripped for the legacy builder by the same sed that strips npm cache mounts.
+func buildCacheMount(scope, target string) string {
+	if scope == "" {
+		return ""
+	}
+	// Hash the full scope string so the cache id is stable AND unique per
+	// (project[, service dir]) — a plain prefix would collide across a project's
+	// services (same uuid prefix), making them share one cache.
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(scope))
+	return fmt.Sprintf("--mount=type=cache,target=%s,id=build-%08x,sharing=locked ", target, h.Sum32())
 }
