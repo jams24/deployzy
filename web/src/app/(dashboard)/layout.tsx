@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { BellSimpleIcon, BookOpenTextIcon, IconContext, ListIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { UpgradeDialogHost } from "@/components/upgrade-dialog";
 import { AuthGuard } from "@/components/dashboard/auth-guard";
+import { AnnouncementBanner } from "@/components/dashboard/announcement-banner";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { CommandMenu, openCommandMenu } from "@/components/dashboard/command-menu";
 import { MobileDrawer, MobileTabBar, showsTabBar } from "@/components/dashboard/mobile-nav";
@@ -101,6 +102,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <Topbar onMenu={openDrawer} />
+          <AnnouncementBanner />
           <main className="relative flex-1 overflow-y-auto overscroll-contain">
             <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-80 overflow-hidden">
               <div className="animate-aurora-a absolute -top-40 left-1/2 h-72 w-[720px] -translate-x-1/2 rounded-full bg-brand/[0.06] blur-[120px]" />

@@ -13,6 +13,7 @@ import { WebsiteAnalytics } from "@/components/website-analytics";
 import { OverviewDashboard } from "@/components/admin/overview-dashboard";
 import { PaymentsDashboard } from "@/components/admin/payments-dashboard";
 import { EmailValidatorDashboard, type EmailAnalytics as EmailAnalyticsData } from "@/components/admin/email-validator-dashboard";
+import { AnnouncementAdmin } from "@/components/admin/announcement-admin";
 import {
   Users, Globe, Activity, Search, Trash2, Shield, Crown,
   Server, Plus, Loader2, Rocket, BarChart3, Database, Link2,
@@ -20,12 +21,12 @@ import {
   RotateCcw, GitBranch, FolderOpen, FileText, TrendingUp,
   HardDrive, CheckCircle2, AlertCircle,
   Clock, UserCheck, Layers, ChevronUp, ChevronDown, LayoutTemplate,
-  Eye, EyeOff, Copy, Ban, Moon, Flag, Sparkles, ChevronsUpDown, CircleDollarSign,
+  Eye, EyeOff, Copy, Ban, Moon, Flag, Sparkles, ChevronsUpDown, CircleDollarSign, Megaphone,
 } from "lucide-react";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
 
-type Tab = "overview" | "analytics" | "density" | "website" | "seo" | "plans" | "users" | "projects" | "databases" | "orphans" | "sessions" | "infra" | "backups" | "broadcast" | "vpn" | "ai" | "ai-usage" | "bans" | "abuse" | "email" | "payments";
+type Tab = "overview" | "analytics" | "density" | "website" | "seo" | "plans" | "users" | "projects" | "databases" | "orphans" | "sessions" | "infra" | "backups" | "broadcast" | "announcement" | "vpn" | "ai" | "ai-usage" | "bans" | "abuse" | "email" | "payments";
 
 // Grouped sidebar navigation — the 17 tabs organised into labelled sections so
 // the console is scannable instead of a single long scroll of pills.
@@ -62,6 +63,7 @@ const NAV_GROUPS: { group: string; items: { id: Tab; label: string; icon: NavIco
     { id: "infra", label: "Infrastructure", icon: Server },
     { id: "backups", label: "Backups", icon: HardDrive },
     { id: "broadcast", label: "Broadcast", icon: Zap },
+    { id: "announcement", label: "Announcement", icon: Megaphone },
     { id: "vpn", label: "VPN Panel", icon: Globe },
   ] },
 ];
@@ -1472,6 +1474,7 @@ export default function AdminPage() {
     { id: "infra", label: "Infrastructure" },
     { id: "backups", label: "Backups" },
     { id: "broadcast", label: "Broadcast" },
+    { id: "announcement", label: "Announcement" },
     { id: "vpn", label: "VPN Panel" },
     { id: "ai", label: "AI Model" },
   ];
@@ -3714,6 +3717,8 @@ export default function AdminPage() {
           })()}
         </div>
       )}
+
+      {tab === "announcement" && <AnnouncementAdmin />}
 
       {tab === "broadcast" && (
         <div className="max-w-2xl space-y-6">

@@ -399,6 +399,10 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 				r.Get("/build-config", s.handleAdminGetBuildConfig)
 				r.Put("/build-config", s.handleAdminSetBuildConfig)
 
+				// Site-wide announcement banner
+				r.Get("/announcement", s.handleAdminGetAnnouncement)
+				r.Put("/announcement", s.handleAdminSetAnnouncement)
+
 				// VPN panel (TuTBot reseller) configuration
 				// AI builder / agent LLM provider (pluggable: DeepSeek, OpenAI,
 				// Anthropic, Moonshot/Kimi, Groq, OpenRouter, xAI… all OpenAI-compatible)
@@ -476,6 +480,9 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 			})
 		})
 	})
+
+	// Public site-wide announcement banner (no auth — shown across the app)
+	r.Get("/api/v1/announcement", s.handleGetAnnouncement)
 
 	// Public blog routes (no auth)
 	r.Get("/api/v1/blog/posts", s.handleListBlogPosts)
