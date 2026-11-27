@@ -17,6 +17,7 @@ const footerLinks = {
   ],
   Company: [
     { label: "GitHub", href: "https://github.com/jams24/deployzy-cli" },
+    { label: "Status", href: "https://status.deployzy.com" },
     { label: "Blog", href: "/blog" },
     { label: "Contact", href: "mailto:support@deployzy.com" },
   ],

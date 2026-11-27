@@ -19,6 +19,7 @@ const LINKS = [
   { href: "/#pricing", label: "Pricing" },
   { href: "/blog", label: "Blog" },
   { href: "/docs", label: "Docs" },
+  { href: "https://status.deployzy.com", label: "Status", external: true },
 ];
 
 const EASE = [0.16, 1, 0.3, 1] as const;
@@ -143,19 +144,31 @@ export function Navbar() {
                 )}
               </AnimatePresence>
             </div>
-            {LINKS.map((l) => (
-              <Link
-                key={l.href}
-                href={l.href}
-                onClick={(e) => onAnchor(l.href, e, path)}
-                className={cn(
-                  "rounded-full px-3.5 py-1.5 text-[14px] transition-colors hover:bg-muted hover:text-foreground",
-                  path.startsWith(l.href) && l.href !== "/#pricing" ? "text-foreground" : "text-muted-foreground",
-                )}
-              >
-                {l.label}
-              </Link>
-            ))}
+            {LINKS.map((l) =>
+              "external" in l && l.external ? (
+                <a
+                  key={l.href}
+                  href={l.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-full px-3.5 py-1.5 text-[14px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  {l.label}
+                </a>
+              ) : (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  onClick={(e) => onAnchor(l.href, e, path)}
+                  className={cn(
+                    "rounded-full px-3.5 py-1.5 text-[14px] transition-colors hover:bg-muted hover:text-foreground",
+                    path.startsWith(l.href) && l.href !== "/#pricing" ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  {l.label}
+                </Link>
+              ),
+            )}
           </div>
 
           {/* Desktop actions */}
@@ -209,17 +222,30 @@ export function Navbar() {
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.04 * i, duration: 0.35, ease: EASE }}
                   >
-                    <Link
-                      href={l.href}
-                      onClick={(e) => {
-                        onAnchor(l.href, e, path);
-                        setOpen(false);
-                      }}
-                      className="flex items-center justify-between py-4 text-[26px] font-semibold tracking-[-0.03em]"
-                    >
-                      {l.label}
-                      <ArrowRight className="h-5 w-5 text-muted-foreground" />
-                    </Link>
+                    {"external" in l && l.external ? (
+                      <a
+                        href={l.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setOpen(false)}
+                        className="flex items-center justify-between py-4 text-[26px] font-semibold tracking-[-0.03em]"
+                      >
+                        {l.label}
+                        <ArrowRight className="h-5 w-5 text-muted-foreground" />
+                      </a>
+                    ) : (
+                      <Link
+                        href={l.href}
+                        onClick={(e) => {
+                          onAnchor(l.href, e, path);
+                          setOpen(false);
+                        }}
+                        className="flex items-center justify-between py-4 text-[26px] font-semibold tracking-[-0.03em]"
+                      >
+                        {l.label}
+                        <ArrowRight className="h-5 w-5 text-muted-foreground" />
+                      </Link>
+                    )}
                   </motion.li>
                 ))}
               </ul>
