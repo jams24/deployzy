@@ -79,7 +79,6 @@ export default function AgentPage() {
   // Deployzy engine runs a single platform model (shown, not switchable).
   const [providerModels, setProviderModels] = useState<Record<string, { id: string; label: string }[]>>({});
   const [providerDefault, setProviderDefault] = useState<Record<string, string>>({});
-  const [platformModel, setPlatformModel] = useState("");
   const [model, setModel] = useState("");
   const [modelOpen, setModelOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -107,7 +106,9 @@ export default function AgentPage() {
     }
     return id;
   };
-  const activeModelLabel = engine === "deployzy" ? prettyModel(platformModel) : prettyModel(model);
+  // The included engine is white-labeled as "Deployzy AI" — never expose the
+  // underlying provider/model. BYOK engines show the user's chosen model.
+  const activeModelLabel = engine === "deployzy" ? "Deployzy AI" : prettyModel(model);
   const hour = new Date().getHours();
   const greeting = hour < 5 ? "Working late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const firstName = name ? name.split(" ")[0] : "";
@@ -133,7 +134,6 @@ export default function AgentPage() {
         const pd: Record<string, string> = {};
         for (const p of provs) { pm[p.id] = p.models || []; pd[p.id] = p.default_model || ""; }
         setProviderModels(pm); setProviderDefault(pd);
-        if (d?.platform_model) setPlatformModel(d.platform_model);
         const list = [{ id: "deployzy", label: "Deployzy (included)", byok: false }];
         for (const k of keys) list.push({ id: k.provider, label: labelOf(k.provider), byok: true });
         setEngines(list);
@@ -287,9 +287,9 @@ export default function AgentPage() {
                   <div className="absolute bottom-full left-0 z-20 mb-1.5 w-64 rounded-[13px] border border-[var(--dz-hairline)] bg-card p-1 shadow-[0_18px_44px_-18px_rgb(0_0_0/0.4)]">
                     {engine === "deployzy" ? (
                       <>
-                        <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium text-muted-foreground">Included model</div>
+                        <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium text-muted-foreground">Included with Deployzy</div>
                         <div className="flex w-full items-center justify-between rounded-[9px] px-2.5 py-[7px] text-[13px] font-medium">
-                          <span className="flex items-center gap-1.5"><SparkleIcon className="h-3 w-3 text-brand" weight="fill" /> {prettyModel(platformModel)}</span>
+                          <span className="flex items-center gap-1.5"><SparkleIcon className="h-3 w-3 text-brand" weight="fill" /> Deployzy AI</span>
                           <CheckIcon className="h-3.5 w-3.5" />
                         </div>
                         <div className="mx-1.5 my-1 h-px bg-[var(--dz-hairline)]" />
