@@ -2667,15 +2667,20 @@ func buildCacheMount(scope, target string) string {
 // registry caching is unconfigured or disabled. The cache is keyed PER PROJECT
 // (ref .../cache/<imageName>:buildcache) so each app reuses only its own layers.
 // cache-to uses ignore-error=true so a registry outage can never fail a build,
-// and cache-from is best-effort (a miss is just a cold build). Gated by
-// app_settings.registry_cache_enabled so it can be switched off instantly. Unlike
-// the local deployzy-bk cache, this survives eviction and moves with the project
-// across hosts — the fix for builds that randomly go cold (~9 min).
+// and cache-from is best-effort (a miss is just a cold build). Unlike the local
+// deployzy-bk cache, this survives eviction and moves with the project across
+// hosts — the fix for builds that randomly go cold (~9 min).
+//
+// Enablement is OPT-OUT: registry caching is on whenever a registry is
+// configured (REGISTRY_URL/USER/PASS). Two kill switches: set
+// app_settings.registry_cache_enabled="false", or remove the REGISTRY_* env and
+// restart. (The env presence is the signal because there is no admin UI for a
+// per-rollout DB flag and ignore-error already makes it safe.)
 func (e *Engine) registryCacheFlags(ctx context.Context, runner *Runner, imageName string) string {
 	if !e.registry.enabled() {
 		return ""
 	}
-	if v, _ := e.db.GetSetting(ctx, "registry_cache_enabled"); v != "true" {
+	if v, _ := e.db.GetSetting(ctx, "registry_cache_enabled"); v == "false" {
 		return ""
 	}
 	// Log in on the build host. Password via --password-stdin so it never appears
