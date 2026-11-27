@@ -118,3 +118,52 @@ func leftoverWarning(srv *db.WorkerServer, projectCount int) string {
 			"docker rm -f $(docker ps -aq --filter name=^sm-)",
 		srv.Host, projectCount)
 }
+
+// suspendUserResources takes a suspended account's workloads offline WITHOUT
+// destroying them — the reversible inverse of purgeUserResources (which
+// deletes). It stops every running project container; the image, volumes and
+// the project row stay, so lifting the suspension and redeploying brings the
+// app back. Suspension is account-level, so ALL of the user's apps go down, not
+// just one reported project. Returns the names of the apps taken offline, for
+// the suspension email.
+//
+// Run this in the background (context.Background()), never inline in the HTTP
+// handler: stopping many containers — each up to 45s, worse for remote BYOC —
+// would blow the 30s request timeout and cancel the teardown half-done.
+//
+// Best-effort: an unreachable BYOC host is logged and skipped, never blocking
+// the suspension. Databases/volumes are left running — they hold data and
+// aren't publicly served; account deletion is what reclaims those.
+func (s *Server) suspendUserResources(ctx context.Context, userID string) []string {
+	var offline []string
+	if s.deployer == nil {
+		return offline
+	}
+	list, err := s.db.ListProjects(ctx, userID)
+	if err != nil {
+		s.log.Error().Err(err).Str("user", userID).Msg("suspend: could not list projects")
+		return offline
+	}
+	for i := range list {
+		p := &list[i]
+		// Only touch ones that are actually up. A slept free-tier project keeps
+		// status 'running' (its container is stopped but the row still routes),
+		// so stopping it clears the stale route too.
+		if p.Status != "running" && p.Status != "building" {
+			continue
+		}
+		pctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		if err := s.deployer.Stop(pctx, p); err != nil {
+			s.log.Warn().Err(err).Str("project", p.Name).Str("user", userID).
+				Msg("suspend: failed to stop project container")
+		} else {
+			offline = append(offline, p.Name)
+		}
+		cancel()
+	}
+	if len(offline) > 0 {
+		s.log.Info().Str("user", userID).Strs("apps", offline).
+			Msg("suspended account: stopped running projects")
+	}
+	return offline
+}

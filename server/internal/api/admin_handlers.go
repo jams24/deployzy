@@ -195,8 +195,20 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "failed to update block status")
 			return
 		}
-		if *req.Blocked && req.Notify {
-			s.sendSuspensionEmail(userID, nil) // suspend alone doesn't stop apps
+		// Suspending an account must take its apps offline too — otherwise the
+		// containers keep running and serving on their subdomains while the
+		// owner can't sign in (reported 2026-11-27). Reversible: stop only, no
+		// delete (unblocking leaves them stopped; the owner redeploys). Run in
+		// the background so stopping many containers can't blow the 30s request
+		// timeout, and email once the real offline list is known.
+		if *req.Blocked {
+			notify := req.Notify
+			go func() {
+				offline := s.suspendUserResources(context.Background(), userID)
+				if notify {
+					s.sendSuspensionEmail(userID, offline)
+				}
+			}()
 		}
 	}
 

@@ -119,25 +119,20 @@ func (s *Server) handleAdminSuspendFromAbuseReport(w http.ResponseWriter, r *htt
 		writeError(w, http.StatusInternalServerError, "failed to suspend owner")
 		return
 	}
-	stopped := false
-	if s.deployer != nil {
-		if p, err := s.db.GetProject(r.Context(), rep.ProjectID); err == nil && p != nil {
-			if err := s.deployer.Stop(r.Context(), p); err != nil {
-				s.log.Warn().Err(err).Str("project", p.ID).Msg("abuse suspend: stop failed")
-			} else {
-				stopped = true
-			}
-		}
-	}
 	_ = s.db.SetAbuseReportStatus(r.Context(), rep.ID, "actioned")
-	if req.Notify {
-		var offline []string
-		if stopped {
-			offline = []string{rep.ProjectName}
+	// Blocking is account-level, so take ALL the owner's apps offline — not just
+	// the reported project — otherwise an abuser's other containers keep running
+	// under a blocked account. Background it (stopping many containers can exceed
+	// the 30s request budget) and email once the real offline list is known.
+	notify := req.Notify
+	ownerID := rep.OwnerID
+	go func() {
+		offline := s.suspendUserResources(context.Background(), ownerID)
+		if notify {
+			s.sendSuspensionEmail(ownerID, offline)
 		}
-		s.sendSuspensionEmail(rep.OwnerID, offline)
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"owner": rep.OwnerEmail, "project": rep.ProjectName, "stopped": stopped, "notified": req.Notify})
+	}()
+	writeJSON(w, http.StatusOK, map[string]any{"owner": rep.OwnerEmail, "project": rep.ProjectName, "suspended": true, "notified": req.Notify})
 }
 
 // handleAdminAbuseScanStatus returns the proxy-node scanner state + settings.
