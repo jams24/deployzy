@@ -145,15 +145,37 @@ func (s *Server) pumpTerminal(ctx context.Context, cancel context.CancelFunc, co
 	}
 	defer cleanup()
 
+	// Deadlock-breaker: when any path cancels the session, force-close BOTH the
+	// socket and the PTY. A goroutine blocked in conn.Write / conn.Read, or in a
+	// write to a backed-up PTY, only returns once the underlying fd is closed —
+	// cancel() alone can't interrupt a blocking syscall. Without this, a client
+	// that stalls mid-output could wedge the output write AND the input→PTY write
+	// at the same time, so the handler never returned and the socket was never
+	// closed: the terminal showed "connected" but was frozen forever. This closes
+	// the fds so both goroutines unblock and the session tears down cleanly.
+	go func() {
+		<-ctx.Done()
+		_ = conn.Close()
+		if ptmx != nil {
+			_ = ptmx.Close()
+		}
+		if c, ok := shellIn.(io.Closer); ok {
+			_ = c.Close()
+		}
+	}()
+
+	start := time.Now()
+	endReason := "client closed"
+	defer func() {
+		s.log.Info().Str("reason", endReason).Dur("dur", time.Since(start)).Msg("terminal session ended")
+	}()
+
 	_ = conn.WriteJSON(map[string]string{"type": "status", "msg": "connected"})
 
 	// Keep the (Cloudflare-proxied) WebSocket warm from the SERVER side. CF idles
 	// a WS out after ~100s with no frames, and the browser THROTTLES its own
-	// client-side keepalive timer when the tab is backgrounded — so a 30s client
-	// ping can stretch past 100s and the socket dies silently while the UI still
-	// shows "connected". A server ping isn't subject to tab throttling and keeps
-	// the downstream path alive; the browser auto-replies with a pong, keeping
-	// the upstream warm too. WriteControl is safe to call concurrently with the
+	// client-side keepalive timer when the tab is backgrounded. A server ping
+	// isn't subject to tab throttling. WriteControl is safe concurrently with the
 	// output goroutine's writes.
 	go func() {
 		t := time.NewTicker(40 * time.Second)
@@ -164,6 +186,7 @@ func (s *Server) pumpTerminal(ctx context.Context, cancel context.CancelFunc, co
 				return
 			case <-t.C:
 				if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(10*time.Second)); err != nil {
+					endReason = "ping failed: " + err.Error()
 					cancel()
 					return
 				}
@@ -176,20 +199,27 @@ func (s *Server) pumpTerminal(ctx context.Context, cancel context.CancelFunc, co
 		}
 	}()
 
-	// container → client: stream raw output as binary frames.
+	// container → client: stream raw output as binary frames. The write deadline
+	// is the core fix: a stalled/dead client can no longer block this write
+	// forever (which backed up the PTY and froze the whole session) — it errors,
+	// cancels, and the deadlock-breaker tears the session down cleanly.
 	go func() {
 		buf := make([]byte, 32*1024)
 		for {
 			n, rerr := shellOut.Read(buf)
 			if n > 0 {
+				_ = conn.SetWriteDeadline(time.Now().Add(20 * time.Second))
 				if werr := conn.WriteMessage(websocket.BinaryMessage, buf[:n]); werr != nil {
+					endReason = "output write failed: " + werr.Error()
 					cancel()
 					return
 				}
 			}
 			if rerr != nil {
 				// Shell exited or pipe closed — tell the client and stop.
+				_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 				_ = conn.WriteJSON(map[string]string{"type": "status", "msg": "session ended"})
+				endReason = "shell exited"
 				cancel()
 				return
 			}
@@ -200,6 +230,9 @@ func (s *Server) pumpTerminal(ctx context.Context, cancel context.CancelFunc, co
 	for {
 		mt, data, rerr := conn.ReadMessage()
 		if rerr != nil {
+			if endReason == "client closed" {
+				endReason = "read closed: " + rerr.Error()
+			}
 			cancel()
 			return
 		}
@@ -213,6 +246,7 @@ func (s *Server) pumpTerminal(ctx context.Context, cancel context.CancelFunc, co
 		switch msg.Type {
 		case "input":
 			if _, werr := io.WriteString(shellIn, msg.Data); werr != nil {
+				endReason = "pty write failed: " + werr.Error()
 				cancel()
 				return
 			}
