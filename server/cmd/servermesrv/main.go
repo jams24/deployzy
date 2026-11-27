@@ -457,6 +457,9 @@ func main() {
 		// their own once DNS points at us.
 		go api.StartDomainVerifier(context.Background(), database, log)
 
+		// Public status page: probe each component every 2 minutes.
+		go api.StartStatusProber(context.Background(), database, log)
+
 		apiRouter := api.NewRouter(database, jwtMgr, registry, inspectStore, googleCfg, telegramBot, *telegramBotUsername, emailSvc, billingClient, polarClient, deployEngine, manager, cfClient, *domain, analyticsCollector, log)
 		apiServer := &http.Server{
 			Addr:    *apiAddr,

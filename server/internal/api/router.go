@@ -488,6 +488,7 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 
 	// Public site-wide announcement banner (no auth — shown across the app)
 	r.Get("/api/v1/announcement", s.handleGetAnnouncement)
+	r.Get("/_status", s.handleStatusPage) // public status page (status.deployzy.com)
 
 	// Public blog routes (no auth)
 	r.Get("/api/v1/blog/posts", s.handleListBlogPosts)
