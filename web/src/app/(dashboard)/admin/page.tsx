@@ -25,7 +25,7 @@ import {
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
 
-type Tab = "overview" | "analytics" | "density" | "website" | "seo" | "plans" | "users" | "projects" | "databases" | "orphans" | "sessions" | "infra" | "backups" | "broadcast" | "vpn" | "ai" | "bans" | "abuse" | "email" | "payments";
+type Tab = "overview" | "analytics" | "density" | "website" | "seo" | "plans" | "users" | "projects" | "databases" | "orphans" | "sessions" | "infra" | "backups" | "broadcast" | "vpn" | "ai" | "ai-usage" | "bans" | "abuse" | "email" | "payments";
 
 // Grouped sidebar navigation — the 17 tabs organised into labelled sections so
 // the console is scannable instead of a single long scroll of pills.
@@ -46,6 +46,7 @@ const NAV_GROUPS: { group: string; items: { id: Tab; label: string; icon: NavIco
     { id: "payments", label: "Payments", icon: CircleDollarSign },
     { id: "plans", label: "Plans", icon: Crown },
     { id: "ai", label: "AI Model", icon: Sparkles },
+    { id: "ai-usage", label: "AI Usage", icon: BarChart3 },
   ] },
   { group: "People", items: [
     { id: "users", label: "Users", icon: Users },
@@ -548,6 +549,16 @@ export default function AdminPage() {
     presets: AiPreset[];
   }
   const [aiCfg, setAiCfg] = useState<AiCfg | null>(null);
+  interface AiUsage {
+    days: number;
+    totals: { credits_spent: number; tokens_in: number; tokens_out: number; calls: number; users: number };
+    by_model: { model: string; credits: number; tokens: number; calls: number }[];
+    by_reason: { reason: string; credits: number; calls: number }[];
+    top_users: { user_id: string; email: string; credits: number; tokens: number; calls: number }[];
+    daily: { date: string; credits: number; calls: number }[];
+  }
+  const [aiUsage, setAiUsage] = useState<AiUsage | null>(null);
+  const [aiUsageDays, setAiUsageDays] = useState(30);
   const [aiForm, setAiForm] = useState({ provider: "deepseek", base_url: "", model: "", api_key: "", credits_enabled: false, price_in_per_m: "", price_out_per_m: "", polar_credits_product: "" });
   const [aiSaving, setAiSaving] = useState(false);
   const [aiTesting, setAiTesting] = useState(false);
@@ -930,6 +941,18 @@ export default function AdminPage() {
   useEffect(() => {
     if (tab === "ai" && !aiCfg) loadAi();
   }, [tab, aiCfg, loadAi]);
+
+  // ── AI usage analytics (how users consume agent credits) ────────────────────
+  const loadAiUsage = useCallback(async (days: number) => {
+    try {
+      const res = await fetch(`${API}/api/v1/admin/ai/usage?days=${days}`, { headers: headers() });
+      if (res.ok) setAiUsage(await res.json());
+    } catch {}
+  }, [headers]);
+
+  useEffect(() => {
+    if (tab === "ai-usage") loadAiUsage(aiUsageDays);
+  }, [tab, aiUsageDays, loadAiUsage]);
 
   const applyPreset = (id: string) => {
     const p = aiCfg?.presets.find((x) => x.id === id);
@@ -3973,6 +3996,115 @@ export default function AdminPage() {
               JSON mode or tool calls, the builder may error — pick another model. Anthropic uses its OpenAI-compatible endpoint.
             </p>
           </div>
+        </div>
+      )}
+
+      {tab === "ai-usage" && (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold mb-1">AI Usage</h3>
+              <p className="text-xs text-muted-foreground">How users consume the AI agent &amp; builder. Spend is metered in credits (1 credit = $0.01); BYOK calls run on the user&apos;s own key and aren&apos;t billed.</p>
+            </div>
+            <div className="inline-flex rounded-lg border border-border/60 p-0.5">
+              {[7, 30, 90].map(d => (
+                <button key={d} onClick={() => setAiUsageDays(d)}
+                  className={`px-2.5 py-1 text-xs rounded-md transition-colors ${aiUsageDays === d ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}>
+                  {d}d
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {!aiUsage ? (
+            <div className="text-xs text-muted-foreground">Loading usage…</div>
+          ) : (() => {
+            const fmt = (n: number) => Math.round(n).toLocaleString();
+            const cr = (n: number) => n.toFixed(2);
+            const maxDay = Math.max(1, ...aiUsage.daily.map(d => d.credits));
+            const maxModel = Math.max(1, ...aiUsage.by_model.map(m => m.credits));
+            const maxUser = Math.max(1, ...aiUsage.top_users.map(u => u.credits));
+            const tiles = [
+              { label: "Credits spent", value: cr(aiUsage.totals.credits_spent), sub: `≈ $${(aiUsage.totals.credits_spent * 0.01).toFixed(2)}` },
+              { label: "Agent calls", value: fmt(aiUsage.totals.calls), sub: `${aiUsage.totals.users} active users` },
+              { label: "Tokens in", value: fmt(aiUsage.totals.tokens_in), sub: "prompt" },
+              { label: "Tokens out", value: fmt(aiUsage.totals.tokens_out), sub: "completion" },
+            ];
+            return (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {tiles.map(t => (
+                    <div key={t.label} className="rounded-xl border border-border/60 p-4">
+                      <div className="text-[11px] text-muted-foreground">{t.label}</div>
+                      <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">{t.value}</div>
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">{t.sub}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rounded-xl border border-border/60 p-4">
+                  <div className="mb-3 text-xs font-medium">Credits per day</div>
+                  {aiUsage.daily.length === 0 ? (
+                    <div className="text-xs text-muted-foreground">No usage in this window.</div>
+                  ) : (
+                    <div className="flex h-32 items-end gap-1">
+                      {aiUsage.daily.map(d => (
+                        <div key={d.date} className="flex-1" title={`${d.date}: ${cr(d.credits)} cr · ${d.calls} calls`}>
+                          <div className="w-full rounded-t bg-emerald-500/70 transition-colors hover:bg-emerald-500" style={{ height: `${Math.max(2, (d.credits / maxDay) * 100)}%` }} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="rounded-xl border border-border/60 p-4">
+                    <div className="mb-3 text-xs font-medium">By model</div>
+                    <div className="space-y-2.5">
+                      {aiUsage.by_model.map(m => (
+                        <div key={m.model}>
+                          <div className="flex justify-between text-[11px]">
+                            <span className="font-mono truncate pr-2">{m.model}</span>
+                            <span className="shrink-0 text-muted-foreground">{cr(m.credits)} cr · {fmt(m.calls)} calls</span>
+                          </div>
+                          <div className="mt-1 h-1.5 rounded-full bg-muted/40">
+                            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${(m.credits / maxModel) * 100}%` }} />
+                          </div>
+                        </div>
+                      ))}
+                      {aiUsage.by_model.length === 0 && <div className="text-xs text-muted-foreground">No data.</div>}
+                    </div>
+                    {aiUsage.by_reason.length > 0 && (
+                      <div className="mt-4 flex flex-wrap gap-1.5">
+                        {aiUsage.by_reason.map(rr => (
+                          <span key={rr.reason} className="inline-flex items-center gap-1 rounded-full border border-border/60 px-2 py-0.5 text-[10px] text-muted-foreground">
+                            {rr.reason}: {cr(rr.credits)} cr
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl border border-border/60 p-4">
+                    <div className="mb-3 text-xs font-medium">Top users by spend</div>
+                    <div className="space-y-1">
+                      {aiUsage.top_users.map(u => (
+                        <button key={u.user_id} onClick={() => { setUserSearch(u.email); setUserStatus("all"); setUserPlanFilter("all"); setTab("users"); }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/[0.04]">
+                          <div className="h-1.5 w-16 shrink-0 rounded-full bg-muted/40">
+                            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${(u.credits / maxUser) * 100}%` }} />
+                          </div>
+                          <span className="min-w-0 flex-1 truncate text-xs">{u.email || u.user_id.slice(0, 8)}</span>
+                          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{cr(u.credits)} cr · {fmt(u.calls)}</span>
+                        </button>
+                      ))}
+                      {aiUsage.top_users.length === 0 && <div className="text-xs text-muted-foreground">No data.</div>}
+                    </div>
+                  </div>
+                </div>
+              </>
+            );
+          })()}
         </div>
       )}
 

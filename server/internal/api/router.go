@@ -397,6 +397,7 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 				r.Get("/ai/config", s.handleAdminGetAIConfig)
 				r.Put("/ai/config", s.handleAdminSetAIConfig)
 				r.Post("/ai/test", s.handleAdminTestAI)
+				r.Get("/ai/usage", s.handleAdminAIUsage)
 
 				r.Get("/vpn/config", s.handleAdminGetVPNConfig)
 				r.Put("/vpn/config", s.handleAdminSetVPNConfig)
