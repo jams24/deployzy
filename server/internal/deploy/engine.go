@@ -33,10 +33,23 @@ type Engine struct {
 	GitHub       *GitHubApp
 	emailSvc     notify.Mailer
 	log          zerolog.Logger
-	deployLocks  sync.Map      // per-project mutex to prevent concurrent deploys
-	buildLimiter *buildLimiter // caps platform-wide concurrent docker builds
-	idle         *idleManager  // idle sleep/wake tracker for free-tier apps
+	deployLocks  sync.Map       // per-project mutex to prevent concurrent deploys
+	buildLimiter *buildLimiter  // caps platform-wide concurrent docker builds
+	idle         *idleManager   // idle sleep/wake tracker for free-tier apps
+	registry     registryConfig // optional registry for a shared, persistent BuildKit cache
 }
+
+// registryConfig holds the credentials for the self-hosted Docker registry used
+// as a shared, persistent BuildKit cache (so a build-cache eviction or a build
+// on a different host no longer forces a cold ~9-min build). Empty URL disables
+// it entirely. Read from env so it never lands in the repo.
+type registryConfig struct {
+	URL  string // e.g. registry.deployzy.com
+	User string
+	Pass string
+}
+
+func (r registryConfig) enabled() bool { return r.URL != "" && r.User != "" && r.Pass != "" }
 
 // NewEngine creates a new deploy engine.
 func NewEngine(database *db.DB, domain, appDomain, serviceHost string, github *GitHubApp, emailSvc notify.Mailer, log zerolog.Logger) *Engine {
@@ -56,6 +69,11 @@ func NewEngine(database *db.DB, domain, appDomain, serviceHost string, github *G
 		log:          log.With().Str("component", "deploy").Logger(),
 		buildLimiter: newBuildLimiter(settingBuildLimit(database)),
 		idle:         newIdleManager(),
+		registry: registryConfig{
+			URL:  strings.TrimSpace(os.Getenv("REGISTRY_URL")),
+			User: strings.TrimSpace(os.Getenv("REGISTRY_USER")),
+			Pass: os.Getenv("REGISTRY_PASS"),
+		},
 	}
 }
 
@@ -623,10 +641,19 @@ func (e *Engine) Deploy(ctx context.Context, project *db.Project) error {
 	// (COPY manifest → install → COPY source) get near-instant rebuilds.
 	var buildShellCmd string
 	if builder := e.ensureBuildx(buildCtx2, runner, buildMemMB); builder != "" {
-		e.logMsg(ctx, project.ID, "Building with BuildKit (cached) for a faster build…", "build")
+		// Optional shared, persistent cache in a registry — survives local cache
+		// eviction and is shared across hosts, so an evicted or first-on-this-host
+		// build no longer goes cold (~9 min). Empty unless configured + enabled.
+		cacheFlags := e.registryCacheFlags(buildCtx2, runner, imageName)
+		if cacheFlags != "" {
+			e.logMsg(ctx, project.ID, "Building with BuildKit + shared registry cache for a faster, consistent build…", "build")
+		} else {
+			e.logMsg(ctx, project.ID, "Building with BuildKit (cached) for a faster build…", "build")
+		}
 		buildShellCmd = fmt.Sprintf(
-			"docker buildx build --builder %s --load --progress=plain -f %s -t %s %s",
+			"docker buildx build --builder %s --load%s --progress=plain -f %s -t %s %s",
 			builder,
+			cacheFlags,
 			shellQuote(buildCtx+"/"+effectiveDockerfile),
 			shellQuote(imageName),
 			shellQuote(buildCtx),
@@ -677,8 +704,14 @@ func (e *Engine) Deploy(ctx context.Context, project *db.Project) error {
 		if hi < buildMemMB {
 			hi = buildMemMB
 		}
-		e.logMsg(ctx, project.ID, fmt.Sprintf("⚠️ Build host storage/OOM hiccup — clearing build cache and retrying with %d MB…", hi), "build")
-		runner.RunShell(buildCtx2, "docker builder prune -f >/dev/null 2>&1; docker image prune -f >/dev/null 2>&1; true")
+		e.logMsg(ctx, project.ID, fmt.Sprintf("⚠️ Build host storage/OOM hiccup — clearing stale cache and retrying with %d MB…", hi), "build")
+		// Surgical prune: clear the corrupt/oldest cache to recover, but KEEP the
+		// most recent ~4 GB of warm cache. A full `docker builder prune -f` wiped
+		// the whole cache, so the NEXT build went fully cold (~9 min). --keep-storage
+		// frees enough to recover while preserving the warm layers. Covers both the
+		// buildx container builder (deployzy-bk, the one actually in use) and the
+		// legacy daemon builder; dangling images are still cleared.
+		runner.RunShell(buildCtx2, "docker buildx prune --builder deployzy-bk --keep-storage=4GB -f >/dev/null 2>&1; docker builder prune --keep-storage=4GB -f >/dev/null 2>&1; docker image prune -f >/dev/null 2>&1; true")
 		retryCmd := strings.Replace(buildShellCmd, fmt.Sprintf("--memory=%dm", buildMemMB), fmt.Sprintf("--memory=%dm", hi), 1)
 		retryLog := e.newBuildLogStreamer(project.ID)
 		output, err = runner.RunShellStreaming(buildCtx2, retryCmd, retryLog.line)
@@ -2627,4 +2660,35 @@ func buildCacheMount(scope, target string) string {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(scope))
 	return fmt.Sprintf("--mount=type=cache,target=%s,id=build-%08x,sharing=locked ", target, h.Sum32())
+}
+
+// registryCacheFlags logs the build host in to the shared cache registry and
+// returns the buildx --cache-from/--cache-to flags for this project, or "" when
+// registry caching is unconfigured or disabled. The cache is keyed PER PROJECT
+// (ref .../cache/<imageName>:buildcache) so each app reuses only its own layers.
+// cache-to uses ignore-error=true so a registry outage can never fail a build,
+// and cache-from is best-effort (a miss is just a cold build). Gated by
+// app_settings.registry_cache_enabled so it can be switched off instantly. Unlike
+// the local deployzy-bk cache, this survives eviction and moves with the project
+// across hosts — the fix for builds that randomly go cold (~9 min).
+func (e *Engine) registryCacheFlags(ctx context.Context, runner *Runner, imageName string) string {
+	if !e.registry.enabled() {
+		return ""
+	}
+	if v, _ := e.db.GetSetting(ctx, "registry_cache_enabled"); v != "true" {
+		return ""
+	}
+	// Log in on the build host. Password via --password-stdin so it never appears
+	// in the host process list; RunShell does not log the command and we never
+	// stream this output, so the secret stays out of deploy_logs.
+	login := fmt.Sprintf("printf '%%s' %s | docker login %s -u %s --password-stdin >/dev/null 2>&1 && echo OK || echo NO",
+		shellQuote(e.registry.Pass), shellQuote(e.registry.URL), shellQuote(e.registry.User))
+	out, err := runner.RunShell(ctx, login)
+	if err != nil || !strings.Contains(string(out), "OK") {
+		e.log.Warn().Err(err).Msg("registry cache login failed; building without the shared cache")
+		return ""
+	}
+	ref := fmt.Sprintf("%s/cache/%s:buildcache", e.registry.URL, imageName)
+	return fmt.Sprintf(" --cache-from type=registry,ref=%s --cache-to type=registry,ref=%s,mode=max,ignore-error=true",
+		shellQuote(ref), shellQuote(ref))
 }

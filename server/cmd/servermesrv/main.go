@@ -413,6 +413,11 @@ func main() {
 			sandboxReaper := deploy.NewSandboxReaper(database, deployEngine, log)
 			go sandboxReaper.Start(context.Background())
 
+			// Registry build-cache GC — reclaims blobs orphaned when each build
+			// overwrites a project's :buildcache tag. No-op unless a registry is
+			// configured (REGISTRY_URL/USER/PASS).
+			deployEngine.StartRegistryGC(context.Background(), log)
+
 			// Fail any DB migration jobs left 'running' by a restart so they
 			// don't hang forever (the dump process is gone with the old binary).
 			if err := database.FailStuckDBMigrations(context.Background()); err != nil {
