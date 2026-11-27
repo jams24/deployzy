@@ -432,10 +432,25 @@ func (c *Conn) handleTLSTunnel(req *proto.ReqTunnel) {
 	if !c.gateTunnel("tls") {
 		return
 	}
-	_ = req // continue
 	subdomain := req.Subdomain
+	isCustom := subdomain != ""
 	if subdomain == "" {
 		subdomain = tunnel.GenerateSubdomain()
+	}
+
+	// Custom subdomains must clear the shared-namespace check (reserved names +
+	// other users' project subdomains) exactly like the HTTP path — otherwise a
+	// TLS tunnel could claim a subdomain that belongs to another user's project
+	// and shadow it while the tunnel is live.
+	if isCustom && c.userID != "" && c.subdomainChecker != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		available, reason := c.subdomainChecker.CheckSubdomainAvailable(ctx, subdomain, c.userID)
+		if !available {
+			proto.WriteMsg(c.ctrlStr, proto.TypeNewTunnel, &proto.NewTunnel{Error: reason})
+			return
+		}
+		c.subdomainChecker.ReserveSubdomainAuto(ctx, c.userID, subdomain)
 	}
 
 	hostname := subdomain + "." + c.domain
