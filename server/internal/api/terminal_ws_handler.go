@@ -83,7 +83,7 @@ func (s *Server) handleProjectTerminalWS(w http.ResponseWriter, r *http.Request)
 
 	cmd, localPTY := s.deployer.ShellExecCmd(ctx, project)
 	s.log.Info().Str("project", projectID).Bool("local_pty", localPTY).Msg("terminal session opening")
-	s.pumpTerminal(ctx, cancel, conn, cmd, localPTY)
+	s.pumpTerminal(ctx, cancel, conn, cmd, localPTY, nil)
 }
 
 // pumpTerminal wires an interactive shell command to a WebSocket: it opens the
@@ -91,7 +91,11 @@ func (s *Server) handleProjectTerminalWS(w http.ResponseWriter, r *http.Request)
 // client → container, and keeps the connection warm. Shared by the project and
 // sandbox terminal handlers. It takes over the connection until the shell exits
 // or either side drops.
-func (s *Server) pumpTerminal(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, cmd *exec.Cmd, localPTY bool) {
+// onKeepAlive, when non-nil, is invoked on every keepalive tick (~40s) while the
+// terminal is open. It lets a caller refresh backend liveness — e.g. a sandbox's
+// idle clock — so an open, in-use terminal can't be stopped/reaped out from
+// under the user (which looked like the shell "going stale").
+func (s *Server) pumpTerminal(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, cmd *exec.Cmd, localPTY bool, onKeepAlive func()) {
 	var shellIn io.Writer  // where we write the user's keystrokes
 	var shellOut io.Reader // where container output comes from
 	var ptmx *os.File      // set only in local-PTY mode
@@ -162,6 +166,11 @@ func (s *Server) pumpTerminal(ctx context.Context, cancel context.CancelFunc, co
 				if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(10*time.Second)); err != nil {
 					cancel()
 					return
+				}
+				// Keep the backend session alive (e.g. reset a sandbox's idle
+				// clock) so an open terminal isn't reaped mid-use.
+				if onKeepAlive != nil {
+					onKeepAlive()
 				}
 			}
 		}

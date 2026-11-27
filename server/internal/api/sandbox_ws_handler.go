@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -60,5 +61,13 @@ func (s *Server) handleSandboxTerminalWS(w http.ResponseWriter, r *http.Request)
 
 	cmd, localPTY := s.deployer.ShellExecSandboxCmd(ctx, sb)
 	s.log.Info().Str("sandbox", sb.ID).Msg("sandbox terminal session opening")
-	s.pumpTerminal(ctx, cancel, conn, cmd, localPTY)
+	// Keep the sandbox's idle clock fresh for as long as the terminal is open,
+	// so the reaper can't stop it mid-session (which froze the shell). Fires on
+	// each ~40s keepalive tick; a detached context so it survives request cancel.
+	sbID := sb.ID
+	s.pumpTerminal(ctx, cancel, conn, cmd, localPTY, func() {
+		tctx, c := context.WithTimeout(context.Background(), 5*time.Second)
+		defer c()
+		_ = s.db.TouchSandbox(tctx, sbID)
+	})
 }
