@@ -329,6 +329,14 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 			r.With(deployScope).Post("/services/{serviceId}/move", s.handleMoveService)
 			r.Get("/services/{serviceId}/backup", s.handleServiceBackup)
 
+			// Sandboxes — on-demand isolated containers with a web shell.
+			r.Get("/sandboxes", s.handleListSandboxes)
+			r.With(deployScope, s.requireVerifiedEmail).Post("/sandboxes", s.handleCreateSandbox)
+			r.Get("/sandboxes/{sandboxId}", s.handleGetSandbox)
+			r.With(deployScope).Post("/sandboxes/{sandboxId}/stop", s.handleStopSandbox)
+			r.With(deployScope).Post("/sandboxes/{sandboxId}/start", s.handleStartSandbox)
+			r.With(deployScope).Delete("/sandboxes/{sandboxId}", s.handleDeleteSandbox)
+
 			// Database migration (bring your own DB) — premium-gated in the handler
 			r.With(deployScope).Post("/migrations", s.handleCreateMigration)
 			r.Get("/migrations", s.handleListMigrations)
@@ -496,6 +504,7 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 	r.Get("/api/v1/ws/traffic/{url}", s.handleTrafficWebSocket)
 	r.Get("/api/v1/ws/projects/{projectId}/logs", s.handleProjectLogsWS)
 	r.Get("/api/v1/ws/projects/{projectId}/terminal", s.handleProjectTerminalWS)
+	r.Get("/api/v1/ws/sandboxes/{sandboxId}/terminal", s.handleSandboxTerminalWS)
 
 	return r
 }

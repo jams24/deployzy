@@ -1,6 +1,6 @@
 import type { Icon } from "@phosphor-icons/react";
 import {
-  BellSimpleIcon, ChartLineUpIcon, CreditCardIcon, DatabaseIcon, EnvelopeOpenIcon, GearSixIcon,
+  BellSimpleIcon, ChartLineUpIcon, CreditCardIcon, CubeIcon, DatabaseIcon, EnvelopeOpenIcon, GearSixIcon,
   GlobeHemisphereWestIcon, HardDrivesIcon, HouseSimpleIcon, KeyIcon, LinkSimpleIcon,
   ListMagnifyingGlassIcon, PlugsConnectedIcon, RocketLaunchIcon, ShieldCheckIcon, SparkleIcon,
   SquaresFourIcon, UserCircleIcon, UsersThreeIcon,
@@ -30,6 +30,7 @@ export const NAV_MAIN: NavItem[] = [
 ];
 
 export const NAV_MORE: NavItem[] = [
+  { href: "/sandboxes", icon: CubeIcon, label: "Sandboxes", keywords: "shell run code container repl isolated" },
   { href: "/servers", icon: HardDrivesIcon, label: "Servers", keywords: "byoc vps" },
   { href: "/subdomains", icon: LinkSimpleIcon, label: "Subdomains" },
   { href: "/inspector", icon: ListMagnifyingGlassIcon, label: "Inspector", keywords: "requests replay" },

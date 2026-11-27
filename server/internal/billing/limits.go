@@ -31,6 +31,7 @@ const (
 	DimBYOCServer    Dimension = "byoc_server"
 	DimSubdomain     Dimension = "subdomain"
 	DimPreviewDeploy Dimension = "preview_deploy"
+	DimSandbox       Dimension = "sandbox"
 )
 
 // LimitError is returned when a user has hit their plan cap. Designed so the
@@ -62,6 +63,8 @@ func dimensionLabel(d Dimension) string {
 		return "preview deploys"
 	case DimSubdomain:
 		return "subdomains"
+	case DimSandbox:
+		return "sandboxes"
 	}
 	return string(d)
 }
@@ -152,6 +155,8 @@ func IsFeatureAllowed(ctx context.Context, database *db.DB, user *auth.Authentic
 		return limits.AllowAdvancedDatabases
 	case "db_migration":
 		return limits.AllowDBMigration
+	case "sandboxes":
+		return limits.AllowSandboxes
 	}
 	return false
 }
@@ -180,6 +185,9 @@ func lookup(ctx context.Context, database *db.DB, userID string, dim Dimension, 
 	case DimPreviewDeploy:
 		n, err := database.CountActivePreviewsForUser(ctx, userID)
 		return limits.MaxPreviewDeploys, n, err
+	case DimSandbox:
+		n, err := database.CountSandboxesForUser(ctx, userID)
+		return limits.MaxSandboxes, n, err
 	case DimSubdomain:
 		// Subdomain reservations were tracked by the legacy CheckSubdomainAvailable
 		// flow (which already counted reserved_subdomains). Wire it here too so

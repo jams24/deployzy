@@ -15,10 +15,14 @@ const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
 export function TerminalModal({
   projectId,
   projectName,
+  wsPath,
   onClose,
 }: {
   projectId: string;
   projectName: string;
+  /** WS path (no query) to connect to; defaults to the project terminal.
+   *  Pass e.g. `/api/v1/ws/sandboxes/{id}/terminal` for a sandbox shell. */
+  wsPath?: string;
   onClose: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -117,8 +121,9 @@ export function TerminalModal({
       }
 
       const base = API.replace(/^http/, "ws");
+      const path = wsPath || `/api/v1/ws/projects/${projectId}/terminal`;
       const ws = new WebSocket(
-        `${base}/api/v1/ws/projects/${projectId}/terminal?token=${encodeURIComponent(token)}`
+        `${base}${path}?token=${encodeURIComponent(token)}`
       );
       ws.binaryType = "arraybuffer";
       wsRef.current = ws;
@@ -236,7 +241,7 @@ export function TerminalModal({
       wsRef.current = null;
       initedRef.current = false;
     };
-  }, [projectId, nonce, mounted]);
+  }, [projectId, wsPath, nonce, mounted]);
 
   if (!mounted) return null;
 

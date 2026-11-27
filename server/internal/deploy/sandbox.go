@@ -1,0 +1,153 @@
+package deploy
+
+import (
+	"context"
+	"fmt"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/serverme/serverme/server/internal/db"
+)
+
+// SandboxImage is a curated base image a user may launch a sandbox from. We NEVER
+// run a user-supplied image on a shared host — only this allowlist.
+type SandboxImage struct {
+	ID    string `json:"id"`    // stable id the API/UI uses
+	Label string `json:"label"` // human label
+	Image string `json:"image"` // the actual docker image:tag
+}
+
+// SandboxImages is the allowlist, in display order.
+var SandboxImages = []SandboxImage{
+	{ID: "python", Label: "Python 3.12", Image: "python:3.12-slim"},
+	{ID: "node", Label: "Node 22", Image: "node:22-slim"},
+	{ID: "ubuntu", Label: "Ubuntu 24.04", Image: "ubuntu:24.04"},
+	{ID: "go", Label: "Go 1.23", Image: "golang:1.23-alpine"},
+}
+
+// ResolveSandboxImage maps a curated id to its docker image; ok=false for an
+// unknown id (so handlers reject arbitrary image strings).
+func ResolveSandboxImage(id string) (string, bool) {
+	for _, im := range SandboxImages {
+		if im.ID == id {
+			return im.Image, true
+		}
+	}
+	return "", false
+}
+
+// sandboxContainerName is the docker --name for a sandbox (short, collision-free).
+func sandboxContainerName(id string) string {
+	if len(id) >= 8 {
+		return "sb-" + id[:8]
+	}
+	return "sb-" + id
+}
+
+// SandboxContainerName is the exported form the API/WS layer uses for exec.
+func (e *Engine) SandboxContainerName(id string) string { return sandboxContainerName(id) }
+
+// CreateSandbox pulls (if needed) and starts the sandbox container, returning
+// the short container id. It runs an idle keepalive so the box stays up for the
+// user to exec into. Hardened like app containers but with a HARD cpu cap (no
+// burst) and NO published ports — a sandbox is shell-only, so it has zero
+// inbound surface and still inherits the host egress firewall. Local host only.
+func (e *Engine) CreateSandbox(ctx context.Context, sb *db.Sandbox) (string, error) {
+	runner := NewLocalRunner()
+	name := sandboxContainerName(sb.ID)
+
+	// Clean up any stale container with the same name from a prior attempt.
+	runner.Exec(ctx, "docker", "rm", "-f", name)
+
+	memMB := sb.MemoryMB
+	if memMB <= 0 {
+		memMB = 512
+	}
+	cpu := sb.CPULimit
+	if cpu <= 0 {
+		cpu = 1.0
+	}
+	// Hard cap, clamped to the host so docker won't reject --cpus on a small box.
+	if host := float64(hostCPUs(ctx, runner)); host > 0 && cpu > host {
+		cpu = host
+	}
+
+	image, ok := ResolveSandboxImage(sb.Image)
+	if !ok {
+		return "", fmt.Errorf("unknown sandbox image %q", sb.Image)
+	}
+
+	args := []string{"run", "-d", "--name", name,
+		"--restart", "no",
+		"--memory", fmt.Sprintf("%dm", memMB),
+		"--cpus", strconv.FormatFloat(cpu, 'f', -1, 64),
+		// A sandbox is pure abuse surface, so it gets a low CPU weight and a
+		// bounded pid count on top of the standard hardening.
+		"--cpu-shares", "512",
+		"--pids-limit", "512",
+		"--security-opt", "no-new-privileges=true",
+		"--cap-drop", "NET_RAW",
+		"--label", "deployzy.sandbox=" + sb.ID,
+		"--label", "deployzy.user=" + sb.UserID,
+		"--workdir", "/workspace",
+	}
+	if sb.Persist {
+		runner.Exec(ctx, "mkdir", "-p", e.sandboxDataDir(sb.ID))
+		args = append(args, "-v", fmt.Sprintf("%s:/workspace", e.sandboxDataDir(sb.ID)))
+	}
+	args = append(args, image,
+		// Keepalive that works on both GNU coreutils and busybox images.
+		"sh", "-c", "mkdir -p /workspace; while true; do sleep 86400; done")
+
+	out, err := runner.Run(ctx, "docker", args...)
+	if err != nil {
+		return "", fmt.Errorf("docker run: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	cid := strings.TrimSpace(string(out))
+	if len(cid) > 12 {
+		cid = cid[:12]
+	}
+	return cid, nil
+}
+
+// StopSandbox stops the container but keeps it (and its volume) around so it can
+// be started again.
+func (e *Engine) StopSandbox(ctx context.Context, sb *db.Sandbox) error {
+	return NewLocalRunner().Exec(ctx, "docker", "stop", "-t", "3", sandboxContainerName(sb.ID))
+}
+
+// StartSandbox restarts a stopped sandbox container.
+func (e *Engine) StartSandbox(ctx context.Context, sb *db.Sandbox) error {
+	return NewLocalRunner().Exec(ctx, "docker", "start", sandboxContainerName(sb.ID))
+}
+
+// DeleteSandbox force-removes the container and (if persistent) its volume dir.
+func (e *Engine) DeleteSandbox(ctx context.Context, sb *db.Sandbox) error {
+	runner := NewLocalRunner()
+	err := runner.Exec(ctx, "docker", "rm", "-f", sandboxContainerName(sb.ID))
+	if sb.Persist {
+		runner.Exec(ctx, "rm", "-rf", e.sandboxDataDir(sb.ID))
+	}
+	return err
+}
+
+// ShellExecSandboxCmd returns an (unstarted) interactive-shell command into the
+// sandbox container, reusing the same exec primitive as the project web terminal.
+func (e *Engine) ShellExecSandboxCmd(ctx context.Context, sb *db.Sandbox) (*exec.Cmd, bool) {
+	return NewLocalRunner().ExecShellCmd(ctx, sandboxContainerName(sb.ID))
+}
+
+// sandboxDataDir is the host path backing a persistent sandbox's /workspace.
+func (e *Engine) sandboxDataDir(id string) string {
+	short := id
+	if len(id) >= 8 {
+		short = id[:8]
+	}
+	return fmt.Sprintf("%s/sandbox-data/%s", DataRoot, short)
+}
+
+// DefaultSandboxLifetime is the hard max a sandbox runs before the reaper stops
+// it, regardless of activity.
+const DefaultSandboxLifetime = 8 * time.Hour

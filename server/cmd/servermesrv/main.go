@@ -408,6 +408,11 @@ func main() {
 			dbQuotaSweeper := deploy.NewDBQuotaSweeper(database, log)
 			go dbQuotaSweeper.Start(context.Background())
 
+			// Sandbox reaper — stops idle/expired sandboxes and deletes
+			// long-stopped ones so on-demand compute can't be farmed for abuse.
+			sandboxReaper := deploy.NewSandboxReaper(database, deployEngine, log)
+			go sandboxReaper.Start(context.Background())
+
 			// Fail any DB migration jobs left 'running' by a restart so they
 			// don't hang forever (the dump process is gone with the old binary).
 			if err := database.FailStuckDBMigrations(context.Background()); err != nil {
