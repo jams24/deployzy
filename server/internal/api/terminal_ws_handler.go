@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
+	"time"
 
 	"github.com/creack/pty"
 	"github.com/go-chi/chi/v5"
@@ -14,8 +16,9 @@ import (
 
 // termClientMsg is what the browser sends us. Every client→server frame is a
 // JSON text message so keystrokes and control (resize) share one channel.
-//   {"type":"input","data":"ls\n"}
-//   {"type":"resize","cols":120,"rows":30}
+//
+//	{"type":"input","data":"ls\n"}
+//	{"type":"resize","cols":120,"rows":30}
 type termClientMsg struct {
 	Type string `json:"type"`
 	Data string `json:"data"`
@@ -79,18 +82,24 @@ func (s *Server) handleProjectTerminalWS(w http.ResponseWriter, r *http.Request)
 	defer cancel()
 
 	cmd, localPTY := s.deployer.ShellExecCmd(ctx, project)
-
-	var shellIn io.Writer      // where we write the user's keystrokes
-	var shellOut io.Reader     // where container output comes from
-	var ptmx *os.File          // set only in local-PTY mode
-	var cleanup func()
-
 	s.log.Info().Str("project", projectID).Bool("local_pty", localPTY).Msg("terminal session opening")
+	s.pumpTerminal(ctx, cancel, conn, cmd, localPTY)
+}
+
+// pumpTerminal wires an interactive shell command to a WebSocket: it opens the
+// (local or remote) PTY, streams container output → client, keystrokes/resize
+// client → container, and keeps the connection warm. Shared by the project and
+// sandbox terminal handlers. It takes over the connection until the shell exits
+// or either side drops.
+func (s *Server) pumpTerminal(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, cmd *exec.Cmd, localPTY bool) {
+	var shellIn io.Writer  // where we write the user's keystrokes
+	var shellOut io.Reader // where container output comes from
+	var ptmx *os.File      // set only in local-PTY mode
+	var cleanup func()
 
 	if localPTY {
 		p, perr := pty.Start(cmd)
 		if perr != nil {
-			s.log.Warn().Err(perr).Str("project", projectID).Msg("terminal pty.Start failed")
 			_ = conn.WriteJSON(map[string]string{"type": "error", "msg": "failed to open shell: " + perr.Error()})
 			return
 		}
@@ -134,6 +143,30 @@ func (s *Server) handleProjectTerminalWS(w http.ResponseWriter, r *http.Request)
 
 	_ = conn.WriteJSON(map[string]string{"type": "status", "msg": "connected"})
 
+	// Keep the (Cloudflare-proxied) WebSocket warm from the SERVER side. CF idles
+	// a WS out after ~100s with no frames, and the browser THROTTLES its own
+	// client-side keepalive timer when the tab is backgrounded — so a 30s client
+	// ping can stretch past 100s and the socket dies silently while the UI still
+	// shows "connected". A server ping isn't subject to tab throttling and keeps
+	// the downstream path alive; the browser auto-replies with a pong, keeping
+	// the upstream warm too. WriteControl is safe to call concurrently with the
+	// output goroutine's writes.
+	go func() {
+		t := time.NewTicker(40 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(10*time.Second)); err != nil {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+
 	// container → client: stream raw output as binary frames.
 	go func() {
 		buf := make([]byte, 32*1024)
@@ -147,7 +180,6 @@ func (s *Server) handleProjectTerminalWS(w http.ResponseWriter, r *http.Request)
 			}
 			if rerr != nil {
 				// Shell exited or pipe closed — tell the client and stop.
-				s.log.Info().Err(rerr).Str("project", projectID).Msg("terminal shell output ended")
 				_ = conn.WriteJSON(map[string]string{"type": "status", "msg": "session ended"})
 				cancel()
 				return
