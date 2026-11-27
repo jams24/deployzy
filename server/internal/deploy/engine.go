@@ -1662,6 +1662,10 @@ func (e *Engine) fireWebhooks(project *db.Project, event, status string) {
 // sendDeployFailedEmail emails the project owner when a new container fails to
 // pass the health check. Best-effort; must be called in a goroutine.
 func (e *Engine) sendDeployFailedEmail(project *db.Project, crashLogs, subject string) {
+	// In-app notification (bell feed) — independent of whether email is wired up.
+	_ = e.db.CreateNotification(context.Background(), project.UserID, "error", subject,
+		trimLogs(crashLogs, 200), "/projects/"+project.ID)
+
 	if e.emailSvc == nil {
 		return
 	}

@@ -211,6 +211,11 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 			r.With(fullScope).Put("/telegram/preferences", s.handleTelegramUpdatePrefs)
 			r.With(fullScope).Delete("/telegram", s.handleTelegramDisconnect)
 
+			// In-app notification feed (bell dropdown)
+			r.Get("/notifications", s.handleListNotifications)
+			r.Post("/notifications/read-all", s.handleMarkAllNotificationsRead)
+			r.Post("/notifications/{id}/read", s.handleMarkNotificationRead)
+
 			// Billing (account-level → full)
 			r.With(fullScope).Post("/billing/checkout", s.handleCreateCheckout)
 			// AI credits (builder/agent metering + top-ups)

@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { BellSimpleIcon, BookOpenTextIcon, IconContext, ListIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { BookOpenTextIcon, IconContext, ListIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { UpgradeDialogHost } from "@/components/upgrade-dialog";
 import { AuthGuard } from "@/components/dashboard/auth-guard";
 import { AnnouncementBanner } from "@/components/dashboard/announcement-banner";
+import { NotificationBell } from "@/components/dashboard/notification-bell";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { CommandMenu, openCommandMenu } from "@/components/dashboard/command-menu";
 import { MobileDrawer, MobileTabBar, showsTabBar } from "@/components/dashboard/mobile-nav";
@@ -61,9 +62,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
           <BookOpenTextIcon className="h-4 w-4" />
           Docs
         </a>
-        <Link href="/notifications" aria-label="Notifications" title="Notifications" className={iconBtn}>
-          <BellSimpleIcon className="h-[18px] w-[18px]" />
-        </Link>
+        <NotificationBell />
         <Link
           href="/settings"
           title={me?.email}
