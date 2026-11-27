@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { ArrowUpIcon, BookOpenTextIcon, BugIcon, CaretDownIcon, CheckIcon, CircleNotchIcon, DatabaseIcon, KeyIcon, PlusIcon, RocketLaunchIcon, WrenchIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { ArrowUpIcon, BookOpenTextIcon, BugIcon, CaretDownIcon, CheckIcon, CircleNotchIcon, CpuIcon, DatabaseIcon, KeyIcon, PlusIcon, RocketLaunchIcon, SparkleIcon, WrenchIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { IconTile, type IconTone } from "@/components/dashboard/kit";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
@@ -67,7 +67,28 @@ export default function AgentPage() {
   const [engines, setEngines] = useState<{ id: string; label: string; byok: boolean }[]>([{ id: "deployzy", label: "Deployzy (included)", byok: false }]);
   const [engine, setEngine] = useState("deployzy");
   const [engineOpen, setEngineOpen] = useState(false);
+  // Model picker (BYOK only): selectable models per provider + current choice.
+  const [providerModels, setProviderModels] = useState<Record<string, { id: string; label: string }[]>>({});
+  const [providerDefault, setProviderDefault] = useState<Record<string, string>>({});
+  const [model, setModel] = useState("");
+  const [modelOpen, setModelOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Pick the saved model for a provider if still valid, else the provider default.
+  const modelFor = (prov: string, pm: Record<string, { id: string }[]>, pd: Record<string, string>) => {
+    let saved = "";
+    try { saved = localStorage.getItem("sm_agent_model_" + prov) || ""; } catch {}
+    return (pm[prov] || []).some((m) => m.id === saved) ? saved : (pd[prov] || "");
+  };
+  function selectEngine(id: string) {
+    setEngine(id); setEngineOpen(false); setModelOpen(false);
+    setModel(id === "deployzy" ? "" : modelFor(id, providerModels, providerDefault));
+  }
+  function selectModel(id: string) {
+    setModel(id); setModelOpen(false);
+    try { localStorage.setItem("sm_agent_model_" + engine, id); } catch {}
+  }
+  const modelLabel = (id: string) => (providerModels[engine] || []).find((m) => m.id === id)?.label || id;
 
   const headers = () => ({
     Authorization: `Bearer ${localStorage.getItem("sm_token")}`,
@@ -83,15 +104,21 @@ export default function AgentPage() {
     fetch(`${API}/api/v1/ai/keys`, { headers: headers() })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        const provs: { id: string; label: string }[] = d?.providers || [];
+        const provs: { id: string; label: string; models?: { id: string; label: string }[]; default_model?: string }[] = d?.providers || [];
         const keys: { provider: string }[] = d?.keys || [];
         const labelOf = (id: string) => provs.find((p) => p.id === id)?.label || id;
+        const pm: Record<string, { id: string; label: string }[]> = {};
+        const pd: Record<string, string> = {};
+        for (const p of provs) { pm[p.id] = p.models || []; pd[p.id] = p.default_model || ""; }
+        setProviderModels(pm); setProviderDefault(pd);
         const list = [{ id: "deployzy", label: "Deployzy (included)", byok: false }];
         for (const k of keys) list.push({ id: k.provider, label: labelOf(k.provider), byok: true });
         setEngines(list);
         if (keys.length) {
-          setByok({ provider: keys[0].provider, label: labelOf(keys[0].provider) });
-          setEngine(keys[0].provider); // default to their key when they have one
+          const first = keys[0].provider;
+          setByok({ provider: first, label: labelOf(first) });
+          setEngine(first); // default to their key when they have one
+          setModel(modelFor(first, pm, pd));
         }
       })
       .catch(() => {});
@@ -121,7 +148,7 @@ export default function AgentPage() {
     try {
       const res = await fetch(`${API}/api/v1/ai/agent/stream`, {
         method: "POST", headers: headers(),
-        body: JSON.stringify({ messages: history.map((m) => ({ role: m.role, content: m.text })), engine }),
+        body: JSON.stringify({ messages: history.map((m) => ({ role: m.role, content: m.text })), engine, model: engine === "deployzy" ? "" : model }),
       });
       if (!res.ok || !res.body) {
         patchLast((m) => ({ ...m, text: "⚠️ The agent is unavailable right now. Please try again.", streaming: false }));
@@ -202,7 +229,7 @@ export default function AgentPage() {
                   <div className="fixed inset-0 z-10" onClick={() => setEngineOpen(false)} />
                   <div className="absolute bottom-full left-0 z-20 mb-1.5 w-60 rounded-[13px] border border-[var(--dz-hairline)] bg-card p-1 shadow-[0_18px_44px_-18px_rgb(0_0_0/0.4)]">
                     {engines.map((e) => (
-                      <button key={e.id} onClick={() => { setEngine(e.id); setEngineOpen(false); }}
+                      <button key={e.id} onClick={() => selectEngine(e.id)}
                         className={`flex w-full items-center justify-between rounded-[9px] px-2.5 py-[7px] text-[13px] hover:bg-foreground/[0.06] ${engine === e.id ? "font-medium" : ""}`}>
                         <span className="flex items-center gap-1.5">
                           {e.byok ? <KeyIcon className="h-3 w-3 text-emerald-500" /> : <Image src="/logo-mark.png" alt="" width={13} height={13} className="rounded-sm" />}
@@ -220,6 +247,32 @@ export default function AgentPage() {
                 </>
               )}
             </div>
+
+            {/* Model picker — only for a BYOK engine that exposes selectable models */}
+            {engine !== "deployzy" && (providerModels[engine]?.length ?? 0) > 0 && (
+              <div className="relative">
+                <button type="button" onClick={() => setModelOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[var(--dz-hairline)] py-1 pl-2.5 pr-2 text-[12.5px] font-medium text-muted-foreground transition-colors hover:border-foreground/25">
+                  <CpuIcon className="h-3 w-3 opacity-70" />
+                  <span className="max-w-[8.5rem] truncate">{modelLabel(model)}</span>
+                  <CaretDownIcon className="h-3 w-3 opacity-60" />
+                </button>
+                {modelOpen && (
+                  <>
+                    <div className="fixed inset-0 z-10" onClick={() => setModelOpen(false)} />
+                    <div className="absolute bottom-full left-0 z-20 mb-1.5 w-56 rounded-[13px] border border-[var(--dz-hairline)] bg-card p-1 shadow-[0_18px_44px_-18px_rgb(0_0_0/0.4)]">
+                      {(providerModels[engine] || []).map((m) => (
+                        <button key={m.id} onClick={() => selectModel(m.id)}
+                          className={`flex w-full items-center justify-between rounded-[9px] px-2.5 py-[7px] text-[13px] hover:bg-foreground/[0.06] ${model === m.id ? "font-medium" : ""}`}>
+                          <span className="flex items-center gap-1.5"><SparkleIcon className="h-3 w-3 text-brand" weight="fill" /> {m.label}</span>
+                          {model === m.id && <CheckIcon className="h-3.5 w-3.5" />}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
           <button onClick={() => send(input)} disabled={!input.trim() || busy}
             aria-label="Send"

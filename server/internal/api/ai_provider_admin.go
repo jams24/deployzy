@@ -13,28 +13,88 @@ import (
 	"github.com/serverme/serverme/server/internal/billing"
 )
 
+// aiModelOpt is one selectable model within a provider preset.
+type aiModelOpt struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
 // aiPreset is a known provider with sensible base_url + a default model, so the
 // admin UI can offer a dropdown that auto-fills the fields. All are OpenAI-compatible.
+// Models is the list a BYOK user may pick from in the agent composer; the first
+// entry (or Model) is the default. Keep ids exactly as the provider expects them.
 type aiPreset struct {
-	ID       string `json:"id"`
-	Label    string `json:"label"`
-	BaseURL  string `json:"base_url"`
-	Model    string `json:"model"`
-	KeyHint  string `json:"key_hint"`
+	ID      string       `json:"id"`
+	Label   string       `json:"label"`
+	BaseURL string       `json:"base_url"`
+	Model   string       `json:"model"`
+	Models  []aiModelOpt `json:"models,omitempty"`
+	KeyHint string       `json:"key_hint"`
 }
 
 var aiPresets = []aiPreset{
-	{ID: "deepseek", Label: "DeepSeek", BaseURL: "https://api.deepseek.com", Model: "deepseek-chat", KeyHint: "sk-…"},
-	{ID: "openai", Label: "OpenAI", BaseURL: "https://api.openai.com/v1", Model: "gpt-4o", KeyHint: "sk-…"},
-	{ID: "anthropic", Label: "Anthropic (Claude)", BaseURL: "https://api.anthropic.com/v1", Model: "claude-opus-4-8", KeyHint: "sk-ant-…"},
-	{ID: "moonshot", Label: "Moonshot (Kimi)", BaseURL: "https://api.moonshot.ai/v1", Model: "kimi-k2-0711-preview", KeyHint: "sk-…"},
-	{ID: "groq", Label: "Groq", BaseURL: "https://api.groq.com/openai/v1", Model: "llama-3.3-70b-versatile", KeyHint: "gsk_…"},
-	{ID: "openrouter", Label: "OpenRouter", BaseURL: "https://openrouter.ai/api/v1", Model: "anthropic/claude-3.5-sonnet", KeyHint: "sk-or-…"},
-	{ID: "xai", Label: "xAI (Grok)", BaseURL: "https://api.x.ai/v1", Model: "grok-2-latest", KeyHint: "xai-…"},
-	{ID: "google", Label: "Google (Gemini)", BaseURL: "https://generativelanguage.googleapis.com/v1beta/openai", Model: "gemini-2.0-flash", KeyHint: "AIza…"},
-	{ID: "mistral", Label: "Mistral", BaseURL: "https://api.mistral.ai/v1", Model: "mistral-large-latest", KeyHint: "…"},
-	{ID: "together", Label: "Together AI", BaseURL: "https://api.together.xyz/v1", Model: "deepseek-ai/DeepSeek-V3", KeyHint: "…"},
+	{ID: "deepseek", Label: "DeepSeek", BaseURL: "https://api.deepseek.com", Model: "deepseek-chat", KeyHint: "sk-…", Models: []aiModelOpt{
+		{ID: "deepseek-chat", Label: "DeepSeek V3"},
+		{ID: "deepseek-reasoner", Label: "DeepSeek R1 (reasoner)"},
+	}},
+	{ID: "openai", Label: "OpenAI", BaseURL: "https://api.openai.com/v1", Model: "gpt-4o", KeyHint: "sk-…", Models: []aiModelOpt{
+		{ID: "gpt-4o", Label: "GPT-4o"},
+		{ID: "gpt-4o-mini", Label: "GPT-4o mini"},
+		{ID: "o3", Label: "o3"},
+		{ID: "o3-mini", Label: "o3-mini"},
+	}},
+	{ID: "anthropic", Label: "Anthropic (Claude)", BaseURL: "https://api.anthropic.com/v1", Model: "claude-opus-5-5", KeyHint: "sk-ant-…", Models: []aiModelOpt{
+		{ID: "claude-opus-5-5", Label: "Claude Opus 5.5"},
+		{ID: "claude-sonnet-5-5", Label: "Claude Sonnet 5.5"},
+		{ID: "claude-haiku-5-5", Label: "Claude Haiku 5.5"},
+		{ID: "claude-opus-4-8", Label: "Claude Opus 4.8"},
+	}},
+	{ID: "moonshot", Label: "Moonshot (Kimi)", BaseURL: "https://api.moonshot.ai/v1", Model: "kimi-k2-0711-preview", KeyHint: "sk-…", Models: []aiModelOpt{
+		{ID: "kimi-k2-0711-preview", Label: "Kimi K2"},
+	}},
+	{ID: "groq", Label: "Groq", BaseURL: "https://api.groq.com/openai/v1", Model: "llama-3.3-70b-versatile", KeyHint: "gsk_…", Models: []aiModelOpt{
+		{ID: "llama-3.3-70b-versatile", Label: "Llama 3.3 70B"},
+		{ID: "llama-3.1-8b-instant", Label: "Llama 3.1 8B (instant)"},
+	}},
+	{ID: "openrouter", Label: "OpenRouter", BaseURL: "https://openrouter.ai/api/v1", Model: "anthropic/claude-opus-5-5", KeyHint: "sk-or-…", Models: []aiModelOpt{
+		{ID: "anthropic/claude-opus-5-5", Label: "Claude Opus 5.5"},
+		{ID: "anthropic/claude-sonnet-5-5", Label: "Claude Sonnet 5.5"},
+		{ID: "openai/gpt-4o", Label: "GPT-4o"},
+		{ID: "google/gemini-2.0-flash", Label: "Gemini 2.0 Flash"},
+		{ID: "deepseek/deepseek-chat", Label: "DeepSeek V3"},
+	}},
+	{ID: "xai", Label: "xAI (Grok)", BaseURL: "https://api.x.ai/v1", Model: "grok-2-latest", KeyHint: "xai-…", Models: []aiModelOpt{
+		{ID: "grok-2-latest", Label: "Grok 2"},
+	}},
+	{ID: "google", Label: "Google (Gemini)", BaseURL: "https://generativelanguage.googleapis.com/v1beta/openai", Model: "gemini-2.0-flash", KeyHint: "AIza…", Models: []aiModelOpt{
+		{ID: "gemini-2.0-flash", Label: "Gemini 2.0 Flash"},
+		{ID: "gemini-2.0-pro", Label: "Gemini 2.0 Pro"},
+	}},
+	{ID: "mistral", Label: "Mistral", BaseURL: "https://api.mistral.ai/v1", Model: "mistral-large-latest", KeyHint: "…", Models: []aiModelOpt{
+		{ID: "mistral-large-latest", Label: "Mistral Large"},
+	}},
+	{ID: "together", Label: "Together AI", BaseURL: "https://api.together.xyz/v1", Model: "deepseek-ai/DeepSeek-V3", KeyHint: "…", Models: []aiModelOpt{
+		{ID: "deepseek-ai/DeepSeek-V3", Label: "DeepSeek V3"},
+	}},
 	{ID: "custom", Label: "Custom (OpenAI-compatible)", BaseURL: "", Model: "", KeyHint: "any bearer token"},
+}
+
+// presetModelAllowed reports whether model is a valid selectable id for preset
+// id. Used to validate a user-supplied model before passing it to a provider.
+func presetModelAllowed(id, model string) bool {
+	pre := presetByID(id)
+	if pre == nil || model == "" {
+		return false
+	}
+	if model == pre.Model {
+		return true
+	}
+	for _, m := range pre.Models {
+		if m.ID == model {
+			return true
+		}
+	}
+	return false
 }
 
 func maskKey(key string) string {

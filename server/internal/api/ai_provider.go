@@ -99,6 +99,12 @@ func (s *Server) llmForCtx(ctx context.Context) llmProvider {
 		}
 		if pre := presetByID(b.engine); pre != nil && pre.BaseURL != "" {
 			p.Provider, p.BaseURL, p.Model = pre.ID, pre.BaseURL, pre.Model
+			// Honor a specific model the user picked, but only if it's a known
+			// selectable id for this provider (never pass an arbitrary string
+			// straight through to the provider).
+			if b.model != "" && presetModelAllowed(pre.ID, b.model) {
+				p.Model = b.model
+			}
 		}
 		p.Key, p.BYOK = key, true
 		return p
@@ -113,6 +119,9 @@ func (s *Server) llmForCtx(ctx context.Context) llmProvider {
 		if pre := presetByID(provider); pre != nil && pre.BaseURL != "" {
 			p.Provider, p.BaseURL, p.Model = pre.ID, pre.BaseURL, pre.Model
 		}
+	}
+	if b.model != "" && presetModelAllowed(p.Provider, b.model) {
+		p.Model = b.model
 	}
 	p.Key, p.BYOK = key, true
 	return p

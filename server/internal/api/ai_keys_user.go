@@ -41,18 +41,29 @@ func isBYOKProvider(id string) bool {
 	return false
 }
 
-// GET /api/v1/ai/keys — the caller's saved BYOK keys (masked) + the provider list.
+// GET /api/v1/ai/keys — the caller's saved BYOK keys (masked) + the provider list,
+// each provider enriched with the selectable models (from its preset) so the agent
+// composer can offer a model picker for a BYOK key.
 func (s *Server) handleGetUserAIKeys(w http.ResponseWriter, r *http.Request) {
 	u := auth.GetUser(r)
 	keys, _ := s.db.ListUserAIKeys(r.Context(), u.ID)
 	if keys == nil {
 		keys = nil
 	}
+	providers := make([]map[string]any, 0, len(byokProviders))
+	for _, p := range byokProviders {
+		row := map[string]any{"id": p.ID, "label": p.Label, "key_hint": p.KeyHint}
+		if pre := presetByID(p.ID); pre != nil {
+			row["default_model"] = pre.Model
+			row["models"] = pre.Models
+		}
+		providers = append(providers, row)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"providers":       byokProviders,
-		"keys":            keys,
-		"metering_on":     billing.AICreditsEnabled(r.Context(), s.db),
-		"has_key":         len(keys) > 0,
+		"providers":   providers,
+		"keys":        keys,
+		"metering_on": billing.AICreditsEnabled(r.Context(), s.db),
+		"has_key":     len(keys) > 0,
 	})
 }
 

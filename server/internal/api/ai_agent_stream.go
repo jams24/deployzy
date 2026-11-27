@@ -85,6 +85,7 @@ func (s *Server) handleAIAgentStream(w http.ResponseWriter, r *http.Request) {
 			Content string `json:"content"`
 		} `json:"messages"`
 		Engine string `json:"engine"` // "" / "deployzy" = platform; else a BYOK provider id
+		Model  string `json:"model"`  // optional model id within a BYOK engine ("" = preset default)
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) == 0 {
 		emit("token", map[string]string{"text": "⚠️ bad request"})
@@ -115,7 +116,7 @@ func (s *Server) handleAIAgentStream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	ctx := withAIBillEngine(r.Context(), u, "agent", "", req.Engine)
+	ctx := withAIBillEngineModel(r.Context(), u, "agent", "", req.Engine, req.Model)
 	var activeSub string // a project a build/edit/redeploy tool touched
 	builtOnce := false   // one new project per turn — never spawn duplicates
 
