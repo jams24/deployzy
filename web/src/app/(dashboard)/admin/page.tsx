@@ -1935,7 +1935,11 @@ export default function AdminPage() {
                         {p.flagged && <Badge variant="outline" className="text-[9px] shrink-0 border-red-500/50 text-red-600 dark:text-red-400 gap-0.5"><Flag className="h-2.5 w-2.5" /> flagged</Badge>}
                       </div>
                       <div className="flex items-center gap-x-3 gap-y-0.5 flex-wrap text-[10px] text-muted-foreground">
-                        <span className="font-mono">{p.subdomain}.deployzy.app</span>
+                        <a href={`https://${p.subdomain}.deployzy.app`} target="_blank" rel="noopener noreferrer"
+                          className="font-mono inline-flex items-center gap-1 hover:text-foreground hover:underline"
+                          title="Open the live site in a new tab" onClick={(e) => e.stopPropagation()}>
+                          {p.subdomain}.deployzy.app<ExternalLink className="h-2.5 w-2.5 opacity-60" />
+                        </a>
                         <button className="hover:text-foreground hover:underline truncate max-w-[14rem]" title="Show this owner in Users"
                           onClick={() => { setUserSearch(p.user_email); setUserStatus("all"); setUserPlanFilter("all"); setTab("users"); }}>
                           {p.user_email || p.user_id.slice(0, 8)}
