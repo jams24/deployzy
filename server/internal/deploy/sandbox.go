@@ -93,6 +93,13 @@ func (e *Engine) CreateSandbox(ctx context.Context, sb *db.Sandbox) (string, err
 		"--label", "deployzy.user=" + sb.UserID,
 		"--workdir", "/workspace",
 	}
+	// Strongest isolation available: run the sandbox under gVisor (runsc) when
+	// it's registered on the host, so the untrusted shell hits gVisor's
+	// userspace kernel instead of the real host kernel. Falls back to the stock
+	// runtime (and is kill-switchable) via sandboxRuntime — never blocks create.
+	if rt := e.sandboxRuntime(ctx, runner); rt != "" {
+		args = append(args, "--runtime", rt)
+	}
 	if sb.Persist {
 		runner.Exec(ctx, "mkdir", "-p", e.sandboxDataDir(sb.ID))
 		args = append(args, "-v", fmt.Sprintf("%s:/workspace", e.sandboxDataDir(sb.ID)))
@@ -110,6 +117,46 @@ func (e *Engine) CreateSandbox(ctx context.Context, sb *db.Sandbox) (string, err
 		cid = cid[:12]
 	}
 	return cid, nil
+}
+
+// sandboxRuntime picks the docker --runtime for a sandbox. It defaults to gVisor
+// (runsc) for VM-grade syscall isolation on the shared host kernel. Two safety
+// valves: (1) the app_setting "sandbox_runtime" is an instant kill-switch — set
+// it to "runc" (or "off") to drop back to the stock runtime with no redeploy;
+// (2) if the chosen runtime isn't actually registered on this host's docker, we
+// fall back to the default so a missing runsc can never fail sandbox creation.
+// Returns "" to mean "docker's default runtime" (emit no --runtime flag).
+func (e *Engine) sandboxRuntime(ctx context.Context, runner *Runner) string {
+	choice := "runsc" // default: gVisor
+	if v, _ := e.db.GetSetting(ctx, "sandbox_runtime"); strings.TrimSpace(v) != "" {
+		choice = strings.ToLower(strings.TrimSpace(v))
+	}
+	switch choice {
+	case "runc", "off", "none", "default", "stock":
+		return ""
+	case "gvisor":
+		choice = "runsc"
+	}
+	if e.dockerHasRuntime(ctx, runner, choice) {
+		return choice
+	}
+	e.log.Warn().Str("runtime", choice).Msg("sandbox runtime not registered on host; falling back to docker default")
+	return ""
+}
+
+// dockerHasRuntime reports whether docker has the named OCI runtime registered
+// (e.g. "runsc" from daemon.json). Cheap check — sandboxes are created rarely.
+func (e *Engine) dockerHasRuntime(ctx context.Context, runner *Runner, name string) bool {
+	out, err := runner.Run(ctx, "docker", "info", "--format", "{{range $k,$v := .Runtimes}}{{$k}}\n{{end}}")
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.TrimSpace(line) == name {
+			return true
+		}
+	}
+	return false
 }
 
 // StopSandbox stops the container but keeps it (and its volume) around so it can
