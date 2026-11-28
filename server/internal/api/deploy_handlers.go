@@ -236,6 +236,7 @@ func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 				"status":  ws.Status,
 				"offline": ws.Status == "offline",
 				"byoc":    ws.UserID != nil,
+				"region":  ws.Region,
 			}
 		}
 	}

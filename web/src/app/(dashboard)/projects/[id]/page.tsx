@@ -67,6 +67,7 @@ export default function ProjectOverviewPage() {
   const [logs, setLogs] = useState<DeployLog[]>([]);
   const [commits, setCommits] = useState<Commit[]>([]);
   const [selectedCommit, setSelectedCommit] = useState("");
+  const [db, setDb] = useState<{ db_name: string } | null>(null);
 
   const load = useCallback(() => {
     fetch(`${API}/api/v1/projects/${p.id}/analytics?range=24h`, { headers: headers() })
@@ -76,6 +77,9 @@ export default function ProjectOverviewPage() {
       .then((d) => d && setMetrics(Array.isArray(d.samples) ? d.samples : [])).catch(() => {});
     fetch(`${API}/api/v1/projects/${p.id}/bandwidth`, { headers: headers() })
       .then((r) => (r.ok ? r.json() : null)).then((d) => d && setBandwidth(d)).catch(() => {});
+    fetch(`${API}/api/v1/projects/${p.id}/database`, { headers: headers() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setDb(d?.database ? { db_name: d.database.db_name } : null)).catch(() => {});
     fetch(`${API}/api/v1/projects/${p.id}/logs?limit=400`, { headers: headers() })
       .then((r) => (r.ok ? r.json() : null)).then((d) => Array.isArray(d) && setLogs(d)).catch(() => {});
     if (p.github_repo) {
@@ -111,7 +115,7 @@ export default function ProjectOverviewPage() {
   return (
     <div className="space-y-3.5 sm:space-y-4">
       {/* Infrastructure: where this project lives */}
-      <InfraOverview p={p} />
+      <InfraOverview p={p} db={db} />
 
       {/* Slim stat strip — one tidy row */}
       <section className="surface overflow-hidden rounded-[18px]">

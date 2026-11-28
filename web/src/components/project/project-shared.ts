@@ -31,7 +31,7 @@ export interface Project {
   /** List API only: the project's server is offline, so its status is stale. */
   server_offline?: boolean;
   /** Where it runs (from GET /projects/{id}); offline = the box stopped answering heartbeats. */
-  server?: { label: string; status: string; offline: boolean; byoc: boolean } | null;
+  server?: { label: string; status: string; offline: boolean; byoc: boolean; region?: string } | null;
   deploy_source?: string; // "git" | "upload" | "image"
   container_id?: string;
 }
