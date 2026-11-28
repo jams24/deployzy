@@ -223,11 +223,11 @@ export default function ProjectOverviewPage() {
             const warm = !hot && bw.pct >= 75;
             return (
               <>
-                <div className="mt-4">
+                <div className="mt-3.5">
                   <p className="flex items-center gap-1.5 text-[13.5px] text-muted-foreground"><WifiHighIcon className="h-3.5 w-3.5" /> Bandwidth, this project</p>
-                  <p className="mt-1.5 text-[28px] font-semibold leading-none tracking-[-0.035em] tabular-nums">{fmtGB(bw.project_gb)}</p>
+                  <p className="mt-1.5 text-[22px] font-semibold leading-none tracking-[-0.03em] tabular-nums">{fmtGB(bw.project_gb)}</p>
                 </div>
-                <div className="mt-5 rounded-[14px] bg-foreground/[0.03] p-3.5">
+                <div className="mt-3.5 rounded-[14px] bg-foreground/[0.03] p-3">
                   <div className="flex items-baseline justify-between gap-2 text-[13.5px]">
                     <span className="text-muted-foreground">All projects</span>
                     <span className={cn("font-medium tabular-nums", hot ? "text-red-600 dark:text-red-400" : warm ? "text-amber-600 dark:text-amber-400" : "")}>
@@ -247,7 +247,7 @@ export default function ProjectOverviewPage() {
                 ) : warm || hot ? (
                   <p className="mt-3 text-[13px] leading-snug text-amber-700 dark:text-amber-400">Getting close to this month&apos;s limit.</p>
                 ) : null}
-                <dl className="mt-auto grid grid-cols-2 gap-3 border-t border-[var(--dz-hairline)] pt-4 text-[13.5px]">
+                <dl className="mt-auto grid grid-cols-2 gap-3 border-t border-[var(--dz-hairline)] pt-3.5 text-[13.5px]">
                   <div>
                     <dt className="text-muted-foreground">Memory</dt>
                     <dd className="mt-0.5 font-medium tabular-nums">{memLimit ? `${memLimit} MB` : "Default"}</dd>
@@ -275,7 +275,7 @@ export default function ProjectOverviewPage() {
           {/* What's live */}
           <div className="flex flex-col p-3.5 sm:p-4 lg:border-r lg:border-[var(--dz-hairline)]">
             <p className="text-[14px] font-semibold tracking-[-0.01em]">Live deployment</p>
-            <div className="mt-4 rounded-[14px] border border-[var(--dz-hairline)] p-4">
+            <div className="mt-3 rounded-[14px] border border-[var(--dz-hairline)] p-3.5">
               {p.commit_sha ? (
                 <>
                   <p className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
@@ -284,7 +284,7 @@ export default function ProjectOverviewPage() {
                     </span>
                     <span className="inline-flex items-center gap-1"><GitBranchIcon className="h-3.5 w-3.5" />{branch}</span>
                   </p>
-                  <p className="mt-3 line-clamp-2 text-[15px] font-medium leading-snug">{current?.message || "Commit details unavailable"}</p>
+                  <p className="mt-2.5 line-clamp-2 text-[14px] font-medium leading-snug">{current?.message || "Commit details unavailable"}</p>
                   <p className="mt-1.5 text-[13px] text-muted-foreground">
                     {current?.author ? `${current.author} · ` : ""}deployed {timeAgo(p.last_deploy_at)}
                   </p>
@@ -363,7 +363,7 @@ export default function ProjectOverviewPage() {
             ) : (
               <>
                 <p className="px-4 pt-0.5 text-[13px] text-muted-foreground sm:px-5">Pick a commit to roll back or forward to it.</p>
-                <ul role="radiogroup" aria-label="Commits" className="mt-2.5 max-h-[300px] overflow-y-auto px-2 pb-2 sm:px-3">
+                <ul role="radiogroup" aria-label="Commits" className="mt-2.5 max-h-[264px] overflow-y-auto px-2 pb-2 sm:px-3">
                   {commits.slice(0, 12).map((c, i) => {
                     const isCurrent = p.commit_sha === c.sha;
                     const on = selectedCommit === c.sha;

@@ -42,17 +42,17 @@ function ChartCard({ title, value, sub, legend, children }: {
 }) {
   return (
     <section className="surface overflow-hidden rounded-[18px]">
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 px-4 pt-4 sm:px-5 sm:pt-5">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 px-3.5 pt-3.5 sm:px-4 sm:pt-4">
         <div className="min-w-0">
           <p className="text-[14px] font-semibold tracking-[-0.01em]">{title}</p>
           {sub && <p className="text-[13px] text-muted-foreground">{sub}</p>}
         </div>
         <div className="text-right">
-          <p className="text-[20px] font-semibold leading-tight tracking-[-0.03em] tabular-nums">{value}</p>
+          <p className="text-[18px] font-semibold leading-tight tracking-[-0.03em] tabular-nums">{value}</p>
           {legend}
         </div>
       </div>
-      <div className="h-52 px-2 pb-3 pt-3 sm:px-3">{children}</div>
+      <div className="h-44 px-2 pb-3 pt-2 sm:px-3">{children}</div>
     </section>
   );
 }
@@ -247,7 +247,7 @@ export default function ProjectMetricsPage() {
         </ChartCard>
 
         {/* Bandwidth this month */}
-        <section className="surface flex flex-col rounded-[18px] p-4 sm:p-5">
+        <section className="surface flex flex-col rounded-[18px] p-3.5 sm:p-4">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-[14px] font-semibold tracking-[-0.01em]">Bandwidth</p>
@@ -266,12 +266,12 @@ export default function ProjectMetricsPage() {
             const share = bw.account_gb > 0 ? Math.min(100, (bw.project_gb / bw.account_gb) * 100) : 0;
             return (
               <>
-                <div className="mt-4">
+                <div className="mt-3">
                   <p className="flex items-center gap-1.5 text-[13.5px] text-muted-foreground"><WifiHighIcon className="h-3.5 w-3.5" /> This project</p>
-                  <p className="mt-1.5 text-[28px] font-semibold leading-none tracking-[-0.035em] tabular-nums">{fmtGB(bw.project_gb)}</p>
+                  <p className="mt-1.5 text-[22px] font-semibold leading-none tracking-[-0.03em] tabular-nums">{fmtGB(bw.project_gb)}</p>
                   {bw.account_gb > 0 && <p className="mt-1.5 text-[13px] text-muted-foreground tabular-nums">{share.toFixed(0)}% of your account&apos;s traffic</p>}
                 </div>
-                <div className="mt-auto pt-5">
+                <div className="mt-auto pt-4">
                   <div className="rounded-[14px] bg-foreground/[0.03] p-3.5">
                     <div className="flex items-baseline justify-between gap-2 text-[13.5px]">
                       <span className="text-muted-foreground">All projects</span>

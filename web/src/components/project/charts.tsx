@@ -99,17 +99,17 @@ export function StatCell({ icon: Icon, label, value, unit, extra, children }: {
   icon: ComponentType<{ className?: string }>; label: string; value: string; unit?: string; extra?: ReactNode; children?: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col bg-card p-4 sm:p-5">
-      <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
-        <Icon className="dz-ico h-4 w-4 shrink-0" />
+    <div className="flex min-w-0 flex-col bg-card p-3 sm:p-3.5">
+      <p className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+        <Icon className="dz-ico h-3.5 w-3.5 shrink-0" />
         <span className="truncate">{label}</span>
       </p>
-      <p className="mt-3 flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
-        <span className="text-[27px] font-semibold leading-none tracking-[-0.03em] tabular-nums">{value}</span>
-        {unit && <span className="text-[13.5px] tabular-nums text-muted-foreground">{unit}</span>}
+      <p className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        <span className="text-[21px] font-semibold leading-none tracking-[-0.02em] tabular-nums">{value}</span>
+        {unit && <span className="text-[12.5px] tabular-nums text-muted-foreground">{unit}</span>}
         {extra}
       </p>
-      {children && <div className="mt-auto pt-3">{children}</div>}
+      {children && <div className="mt-auto pt-2.5">{children}</div>}
     </div>
   );
 }
