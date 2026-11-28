@@ -576,7 +576,17 @@ func (e *Engine) Deploy(ctx context.Context, project *db.Project) error {
 	// clamp to what the host can actually spare. The plan is a ceiling, never
 	// a reservation: promising a Team user 4 GB on a host with 1 GB free would
 	// just OOM their build and everything co-located with it.
-	buildMemMB := 2048
+	// Default build-memory ceiling (admin/unlimited plans). Next.js/webpack
+	// builds routinely want >2 GB, so 4 GB is a saner default than the old 2 GB;
+	// it's live-tunable via app_settings.build_memory_mb (no redeploy), and the
+	// host-reserve clamp below still prevents over-committing a small box.
+	buildMemMB := 4096
+	if v, _ := e.db.GetSetting(ctx, "build_memory_mb"); v != "" {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= 512 {
+			buildMemMB = n
+		}
+	}
+	// A plan's own ceiling (when set) wins — it may be higher or lower.
 	if planCap := e.planBuildMemoryMB(ctx, project.UserID); planCap > 0 {
 		buildMemMB = planCap
 	}
