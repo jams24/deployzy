@@ -6,7 +6,7 @@
 // branch, roll back to any recent commit) and the latest deploy log lines.
 // Deeper views live in their own tabs.
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRightIcon, ArrowUpRightIcon, CheckCircleIcon, CheckIcon, CircleNotchIcon, CpuIcon, CursorClickIcon, EyeIcon, GitBranchIcon, GitCommitIcon, MemoryIcon, RocketLaunchIcon, UploadSimpleIcon, WarningCircleIcon, WifiHighIcon, XCircleIcon } from "@phosphor-icons/react";
 import {
@@ -15,7 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useProject } from "@/components/project/project-context";
 import { InfraOverview } from "@/components/project/infra-overview";
-import { SERIES_2, ChartTooltip, SERIES_1, Sparkline, StatCell as Stat } from "@/components/project/charts";
+import { SERIES_2, ChartTooltip, SERIES_1, Sparkline } from "@/components/project/charts";
 import {
   API, fmtGB, fmtNum, headers, timeAgo,
   type Bandwidth, type Commit, type DeployLog, type MetricSample, type SiteOverview,
@@ -30,6 +30,34 @@ const OUTCOME: Record<string, { label: string; tile: string; icon: ReactNode }> 
   building:    { label: "Building…", tile: "bg-amber-500/12 text-amber-600 dark:text-amber-400", icon: <CircleNotchIcon className="h-4 w-4 animate-spin" /> },
   interrupted: { label: "Deploy interrupted", tile: "bg-foreground/[0.06] text-muted-foreground", icon: <WarningCircleIcon weight="duotone" className="h-[18px] w-[18px]" /> },
 };
+
+// Slim one-row stat: icon + label (with optional live badge) and value on the
+// left, a compact trend (sparkline or bar) on the right. Much shorter than the
+// old stacked StatCell so the four metrics read as a single tidy strip.
+function SlimStat({ icon: Icon, label, value, unit, live, children }: {
+  icon: ComponentType<{ className?: string }>; label: string; value: string; unit?: string; live?: number; children?: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-3 bg-card px-3.5 py-2.5">
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+          <Icon className="dz-ico h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{label}</span>
+          {!!live && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--dz-green-strong)] dark:text-brand">
+              <span className="live-dot" aria-hidden />{live}
+            </span>
+          )}
+        </p>
+        <p className="mt-1 flex items-baseline gap-1">
+          <span className="text-[19px] font-semibold leading-none tracking-[-0.025em] tabular-nums">{value}</span>
+          {unit && <span className="truncate text-[12px] tabular-nums text-muted-foreground">{unit}</span>}
+        </p>
+      </div>
+      {children && <div className="flex w-14 shrink-0 items-center">{children}</div>}
+    </div>
+  );
+}
 
 export default function ProjectOverviewPage() {
   const { project: p, deploying, deploy } = useProject();
@@ -85,35 +113,31 @@ export default function ProjectOverviewPage() {
       {/* Infrastructure: where this project lives */}
       <InfraOverview p={p} />
 
-      {/* Stat strip */}
+      {/* Slim stat strip — one tidy row */}
       <section className="surface overflow-hidden rounded-[18px]">
-        <div className="grid grid-cols-2 gap-px bg-[var(--dz-hairline)] lg:grid-cols-4">
-          <Stat
+        <div className="grid grid-cols-2 gap-px bg-[var(--dz-hairline)] sm:grid-cols-4">
+          <SlimStat
             icon={EyeIcon}
             label="Visitors · 24h"
             value={fmtNum(site?.overview?.visitors || 0)}
-            extra={site?.realtime?.visitors ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-2 py-0.5 text-[12.5px] font-medium text-[var(--dz-green-strong)] dark:text-brand">
-                <span className="live-dot" aria-hidden />{site.realtime.visitors} live
-              </span>
-            ) : undefined}
+            live={site?.realtime?.visitors || 0}
           >
             <Sparkline values={ts.map((t) => t.visitors)} />
-          </Stat>
-          <Stat icon={CursorClickIcon} label="Pageviews · 24h" value={fmtNum(site?.overview?.pageviews || 0)}>
+          </SlimStat>
+          <SlimStat icon={CursorClickIcon} label="Pageviews · 24h" value={fmtNum(site?.overview?.pageviews || 0)}>
             <Sparkline values={ts.map((t) => t.pageviews)} color={SERIES_2} />
-          </Stat>
-          <Stat icon={CpuIcon} label="CPU · last hour" value={latest ? latest.cpu_pct.toFixed(1) : "—"} unit={latest ? "%" : undefined}>
+          </SlimStat>
+          <SlimStat icon={CpuIcon} label="CPU · 1h" value={latest ? latest.cpu_pct.toFixed(1) : "—"} unit={latest ? "%" : undefined}>
             <Sparkline values={metrics.map((m) => m.cpu_pct)} color={SERIES_2} />
-          </Stat>
-          <Stat
+          </SlimStat>
+          <SlimStat
             icon={MemoryIcon}
             label="Memory"
             value={latest ? String(latest.memory_mb) : "—"}
-            unit={latest ? (memLimit ? `of ${memLimit} MB` : "MB") : undefined}
+            unit={latest ? (memLimit ? `/ ${memLimit} MB` : "MB") : undefined}
           >
             {latest && memLimit > 0 ? (
-              <div className="h-1.5 overflow-hidden rounded-full bg-foreground/[0.07]">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/[0.07]">
                 <div
                   className={cn("h-full rounded-full transition-[width] duration-700", memPct >= 90 ? "bg-red-500" : memPct >= 75 ? "bg-amber-500" : "bg-brand")}
                   style={{ width: `${Math.max(memPct, 3)}%` }}
@@ -122,7 +146,7 @@ export default function ProjectOverviewPage() {
             ) : (
               <Sparkline values={metrics.map((m) => m.memory_mb)} />
             )}
-          </Stat>
+          </SlimStat>
         </div>
       </section>
 
@@ -180,7 +204,7 @@ export default function ProjectOverviewPage() {
         </section>
 
         {/* This month */}
-        <section className="surface flex flex-col rounded-[18px] p-4 sm:p-5">
+        <section className="surface flex flex-col rounded-[18px] p-3.5 sm:p-4">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[14px] font-semibold tracking-[-0.01em]">This month</p>
             <Link href="/billing" className="inline-flex items-center gap-1 text-[13px] font-medium text-foreground/80 transition-colors hover:text-foreground">
@@ -245,7 +269,7 @@ export default function ProjectOverviewPage() {
       <section className="surface overflow-hidden rounded-[18px]">
         <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
           {/* What's live */}
-          <div className="flex flex-col p-4 sm:p-5 lg:border-r lg:border-[var(--dz-hairline)]">
+          <div className="flex flex-col p-3.5 sm:p-4 lg:border-r lg:border-[var(--dz-hairline)]">
             <p className="text-[14px] font-semibold tracking-[-0.01em]">Live deployment</p>
             <div className="mt-4 rounded-[14px] border border-[var(--dz-hairline)] p-4">
               {p.commit_sha ? (
