@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { cn } from "@/lib/utils";
 import { useProject } from "@/components/project/project-context";
+import { InfraOverview } from "@/components/project/infra-overview";
 import { SERIES_2, ChartTooltip, SERIES_1, Sparkline, StatCell as Stat } from "@/components/project/charts";
 import {
   API, fmtGB, fmtNum, headers, timeAgo,
@@ -80,7 +81,10 @@ export default function ProjectOverviewPage() {
   const deployCommit = (sha: string) => { deploy({ commitSha: sha }); setSelectedCommit(""); };
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className="space-y-3.5 sm:space-y-4">
+      {/* Infrastructure: where this project lives */}
+      <InfraOverview p={p} />
+
       {/* Stat strip */}
       <section className="surface overflow-hidden rounded-[18px]">
         <div className="grid grid-cols-2 gap-px bg-[var(--dz-hairline)] lg:grid-cols-4">
@@ -138,7 +142,7 @@ export default function ProjectOverviewPage() {
               </Link>
             </div>
           </div>
-          <div className="relative h-56 px-2 pb-3 pt-4 sm:px-3">
+          <div className="relative h-48 px-2 pb-3 pt-4 sm:px-3">
             {!hasTraffic ? (
               <div className="relative flex h-full flex-col items-center justify-center px-4 text-center">
                 <div aria-hidden className="absolute inset-x-3 inset-y-4 flex flex-col justify-between">
