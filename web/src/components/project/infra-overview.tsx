@@ -1,15 +1,15 @@
 "use client";
 
-// Infrastructure overview — a Brimble-style grouped diagram of the project's
-// real stack: NETWORK (domain, SSL, Cloudflare edge) · RUNTIME (stack, server +
-// region, live status) · DATA (attached database). Each row shows a live status
-// dot. Reads the project object plus the single /database read passed in by the
-// page — nothing else API-side.
+// Infrastructure overview — a Brimble-style canvas diagram of the project's real
+// stack. Floating cards (NETWORK · RUNTIME · DATA) on a dotted canvas, linked by
+// dashed connectors with node dots; every row carries a live status dot. A
+// footer bar shows the project + its live region and a "View live" link. Reads
+// the project object plus the single /database read passed in by the page.
 
 import type { ComponentType, ReactNode } from "react";
 import {
-  ArrowUpRightIcon, DatabaseIcon, GlobeSimpleIcon, HardDrivesIcon,
-  LightningIcon, PulseIcon, ShieldCheckIcon,
+  ArrowUpRightIcon, DatabaseIcon, GlobeHemisphereWestIcon, GlobeSimpleIcon,
+  HardDrivesIcon, LightningIcon, PulseIcon, ShieldCheckIcon,
 } from "@phosphor-icons/react";
 import { StackIcon } from "@/components/dashboard/kit";
 import type { Project } from "./project-shared";
@@ -27,6 +27,12 @@ const DOT: Record<Tone, string> = {
   idle: "bg-foreground/30",
 };
 
+const ACCENT = {
+  network: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
+  runtime: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+  data: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
+} as const;
+
 function Row({ icon: Icon, iconNode, label, value, tone, href, badge }: {
   icon?: ComponentType<{ className?: string }>;
   iconNode?: ReactNode;
@@ -36,7 +42,7 @@ function Row({ icon: Icon, iconNode, label, value, tone, href, badge }: {
   href?: string;
   badge?: ReactNode;
 }) {
-  const ic = iconNode ?? (Icon ? <Icon className="dz-ico h-[15px] w-[15px] shrink-0 text-muted-foreground" /> : null);
+  const ic = iconNode ?? (Icon ? <Icon className="dz-ico h-4 w-4 shrink-0 text-muted-foreground" /> : null);
   const inner = (
     <>
       {ic}
@@ -45,11 +51,11 @@ function Row({ icon: Icon, iconNode, label, value, tone, href, badge }: {
         {badge}
         <span className={`truncate text-[12.5px] font-medium ${tone === "down" ? "text-red-600 dark:text-red-400" : ""}`}>{value}</span>
         {tone && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[tone]}`} />}
-        {href && <ArrowUpRightIcon className="h-3 w-3 shrink-0 text-muted-foreground" />}
+        {href && <ArrowUpRightIcon className="h-3 w-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />}
       </span>
     </>
   );
-  const cls = "flex items-center gap-2 rounded-lg px-2 py-1.5";
+  const cls = "flex items-center gap-2.5 rounded-lg px-2 py-2";
   return href ? (
     <a href={href} target="_blank" rel="noopener" className={`${cls} group hover:bg-foreground/[0.04]`}>{inner}</a>
   ) : (
@@ -57,12 +63,16 @@ function Row({ icon: Icon, iconNode, label, value, tone, href, badge }: {
   );
 }
 
-function Card({ title, icon: Icon, children }: { title: string; icon: ComponentType<{ className?: string }>; children: ReactNode }) {
+function Card({ title, icon: Icon, accent, children }: {
+  title: string; icon: ComponentType<{ className?: string }>; accent: keyof typeof ACCENT; children: ReactNode;
+}) {
   return (
-    <div className="min-w-0 flex-1 rounded-[14px] border border-[var(--dz-hairline)] bg-background/85 p-2 backdrop-blur-sm">
-      <div className="mb-1 flex items-center gap-1.5 px-2 pt-1">
-        <Icon className="dz-ico h-3.5 w-3.5 text-foreground/55" />
-        <span className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{title}</span>
+    <div className="w-full shrink-0 rounded-2xl border border-[var(--dz-hairline)] bg-background/90 p-2.5 shadow-[0_10px_34px_-18px_rgba(0,0,0,0.35)] backdrop-blur-sm lg:w-[244px]">
+      <div className="mb-1.5 flex items-center gap-2 px-1 pt-0.5">
+        <span className={`flex h-6 w-6 items-center justify-center rounded-lg ${ACCENT[accent]}`}>
+          <Icon className="h-3.5 w-3.5" />
+        </span>
+        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{title}</span>
       </div>
       <div className="space-y-0.5">{children}</div>
     </div>
@@ -71,8 +81,10 @@ function Card({ title, icon: Icon, children }: { title: string; icon: ComponentT
 
 function Connector() {
   return (
-    <div aria-hidden className="flex items-center justify-center py-0.5 lg:w-7 lg:py-0">
-      <span className="h-5 w-px border-l border-dashed border-foreground/20 lg:h-px lg:w-full lg:border-l-0 lg:border-t" />
+    <div aria-hidden className="flex shrink-0 items-center justify-center max-lg:h-8 max-lg:w-full max-lg:flex-col lg:h-full lg:w-12 lg:flex-row">
+      <span className="flex-1 border-dashed border-foreground/25 max-lg:border-l lg:border-t" />
+      <span className="m-1 h-1.5 w-1.5 shrink-0 rounded-full bg-foreground/35" />
+      <span className="flex-1 border-dashed border-foreground/25 max-lg:border-l lg:border-t" />
     </div>
   );
 }
@@ -102,11 +114,11 @@ export function InfraOverview({ p, db }: { p: Project; db?: { db_name: string } 
   return (
     <section className="surface overflow-hidden rounded-[18px]">
       <div
-        className="relative p-3 sm:p-3.5"
-        style={{ backgroundImage: "radial-gradient(var(--dz-hairline) 1px, transparent 1px)", backgroundSize: "15px 15px" }}
+        className="relative flex min-h-[248px] items-center justify-center px-4 py-8 sm:min-h-[288px] sm:px-8"
+        style={{ backgroundImage: "radial-gradient(var(--dz-hairline) 1px, transparent 1px)", backgroundSize: "16px 16px" }}
       >
-        <div className="flex flex-col lg:flex-row lg:items-stretch">
-          <Card title="Network" icon={GlobeSimpleIcon}>
+        <div className="flex w-full max-w-[860px] flex-col items-stretch lg:flex-row lg:items-center lg:justify-center">
+          <Card title="Network" icon={GlobeSimpleIcon} accent="network">
             <Row icon={GlobeSimpleIcon} label="Domain" value={url} tone={serverDown ? "down" : "ok"} href={`https://${url}`} />
             <Row icon={ShieldCheckIcon} label="SSL / TLS" value="Auto-issued" tone="ok" />
             <Row icon={LightningIcon} label="Edge / CDN" value="Cloudflare" tone="ok" />
@@ -114,8 +126,8 @@ export function InfraOverview({ p, db }: { p: Project; db?: { db_name: string } 
 
           <Connector />
 
-          <Card title="Runtime" icon={PulseIcon}>
-            <Row iconNode={<StackIcon stack={p.framework} className="h-[15px] w-[15px] shrink-0" />} label={runtime} value={res} />
+          <Card title="Runtime" icon={PulseIcon} accent="runtime">
+            <Row iconNode={<StackIcon stack={p.framework} className="h-4 w-4 shrink-0" />} label={runtime} value={res} />
             <Row icon={HardDrivesIcon} label="Server" value={serverLabel} tone={serverDown ? "down" : "ok"} badge={regionBadge} />
             <Row icon={PulseIcon} label="Status" value={appStatus} tone={appTone} />
           </Card>
@@ -123,12 +135,38 @@ export function InfraOverview({ p, db }: { p: Project; db?: { db_name: string } 
           {db && (
             <>
               <Connector />
-              <Card title="Data" icon={DatabaseIcon}>
+              <Card title="Data" icon={DatabaseIcon} accent="data">
                 <Row icon={DatabaseIcon} label="Database" value={db.db_name || "database"} tone="ok" />
                 <Row icon={HardDrivesIcon} label="Engine" value="PostgreSQL" />
               </Card>
             </>
           )}
+        </div>
+      </div>
+
+      {/* Footer bar — project + live region + view live */}
+      <div className="flex items-center justify-between gap-3 border-t border-[var(--dz-hairline)] bg-background/60 px-4 py-2.5 backdrop-blur-sm sm:px-5">
+        <span className="min-w-0 truncate text-[12.5px] font-medium">{p.name}</span>
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--dz-hairline)] px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <GlobeHemisphereWestIcon className="h-3.5 w-3.5" />
+            {region ? (
+              <>
+                {flag && <span>{flag}</span>}
+                {serverLabel}
+              </>
+            ) : (
+              "Global"
+            )}
+          </span>
+          <a
+            href={`https://${url}`}
+            target="_blank"
+            rel="noopener"
+            className="inline-flex items-center gap-1 text-[12.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            View live <ArrowUpRightIcon className="h-3.5 w-3.5" />
+          </a>
         </div>
       </div>
     </section>
