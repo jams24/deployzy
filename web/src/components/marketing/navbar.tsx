@@ -175,16 +175,16 @@ export function Navbar() {
           <div className="hidden items-center gap-1.5 md:flex">
             <ThemeToggle className="rounded-full" />
             {loggedIn ? (
-              <Link href="/overview" className="pill pill-sm pill-ink">
-                <LayoutDashboard className="h-4 w-4" /> Dashboard
+              <Link href="/overview" className="pill pill-sm pill-launch pill-chev">
+                Dashboard
               </Link>
             ) : (
               <>
                 <Link href="/sign-in" className="rounded-full px-3.5 py-1.5 text-[14px] text-muted-foreground transition-colors hover:text-foreground">
                   Sign in
                 </Link>
-                <Link href="/sign-up" className="pill pill-sm pill-ink group">
-                  Get started <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                <Link href="/sign-up" className="pill pill-sm pill-launch pill-chev">
+                  Get started
                 </Link>
               </>
             )}

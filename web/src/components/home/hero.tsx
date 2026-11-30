@@ -170,7 +170,7 @@ export function Hero() {
           </p>
 
           <div {...rise(0.55)} className="rise mt-9 flex w-full max-w-xs flex-col gap-2.5 sm:w-auto sm:max-w-none sm:flex-row">
-            <Link href={loggedIn ? "/overview" : "/sign-up"} className="pill pill-launch group">
+            <Link href={loggedIn ? "/overview" : "/sign-up"} className="pill pill-launch pill-chev group">
               {loggedIn ? "Open dashboard" : "Start deploying free"}
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </Link>
