@@ -34,11 +34,19 @@ function NavLink({ item, active, lid, onNavigate }: { item: NavItem; active: boo
       className={cn(rowCls, active ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
     >
       {active ? (
-        <motion.span
-          layoutId={lid}
-          transition={{ duration: 0.4, ease: EASE }}
-          className="absolute inset-0 rounded-[10px] bg-foreground/[0.055] dark:bg-white/[0.07]"
-        />
+        <>
+          <motion.span
+            layoutId={lid}
+            transition={{ duration: 0.4, ease: EASE }}
+            className="absolute inset-0 rounded-[10px] bg-foreground/[0.055] dark:bg-white/[0.07]"
+          />
+          {/* Ink anchor-rail: our own "you are here" signature. */}
+          <motion.span
+            layoutId={`${lid}-rail`}
+            transition={{ duration: 0.4, ease: EASE }}
+            className="absolute left-0 top-1/2 h-[15px] w-[2.5px] -translate-y-1/2 rounded-full bg-foreground"
+          />
+        </>
       ) : (
         <span className="absolute inset-0 rounded-[10px] transition-colors duration-200 group-hover:bg-foreground/[0.035]" />
       )}
