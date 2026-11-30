@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useApi } from "@/lib/swr";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,6 +64,12 @@ export default function ServicesPage() {
   const [dbType, setDbType] = useState("all");
   const [rows, setRows] = useState<DBRow[]>([]);
   const [loading, setLoading] = useState(true);
+  // List + limits cached via SWR (instant on revisit). SWR polls every 4s only
+  // while a DB is provisioning; otherwise idle (still revalidates on focus).
+  const { data: dbRaw, mutate: mutateDbs } = useApi<DBRow[]>("/api/v1/databases", {
+    refreshInterval: (list) => (Array.isArray(list) && list.some((r) => r.status === "provisioning" || r.status === "creating") ? 4000 : 0),
+  });
+  const { data: limitsRaw } = useApi<MyLimits>("/api/v1/users/me/limits");
   const [showPass, setShowPass] = useState<Record<string, boolean>>({});
   // Confirm-delete modal
   const [deleteTarget, setDeleteTarget] = useState<DBRow | null>(null);
@@ -115,22 +122,9 @@ export default function ServicesPage() {
     return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   };
 
-  async function load() {
-    try {
-      fetch(`${API}/api/v1/users/me/limits`, { headers: headers() })
-        .then((r) => (r.ok ? r.json() : null)).then((d) => d && setMyLimits(d)).catch(() => {});
-      const res = await fetch(`${API}/api/v1/databases`, { headers: headers() });
-      if (res.ok) {
-        const data = await res.json();
-        setRows(Array.isArray(data) ? data : []);
-        // Pre-load backups for project-linked DBs so users see existing backups at a glance.
-        (Array.isArray(data) ? data : []).forEach((r: DBRow) => {
-          if (r.kind === "project" && r.project_id) loadBackups(r.project_id);
-        });
-      }
-    } catch {}
-    setLoading(false);
-  }
+  // Revalidate the cached list; rows/limits/backups sync from SWR in the
+  // effects below (kept as `load` so existing callers are unchanged).
+  async function load() { await mutateDbs(); }
 
   function promptDelete(row: DBRow) {
     setDeleteTarget(row);
@@ -260,17 +254,16 @@ export default function ServicesPage() {
     setShowSchedule(null);
   }
 
-  useEffect(() => { load(); }, []);
-
-  // While any database is still provisioning (container pull+run happens in the
-  // background now, so the row lands as "provisioning"), poll until it flips to
-  // active/error so the pill updates without a manual refresh.
+  // Mirror SWR data into local state so the page's optimistic updates + backup
+  // preloads keep working. SWR owns the provisioning poll (refreshInterval).
   useEffect(() => {
-    const anyProvisioning = rows.some((r) => r.status === "provisioning" || r.status === "creating");
-    if (!anyProvisioning) return;
-    const t = setTimeout(load, 4000);
-    return () => clearTimeout(t);
-  }, [rows]);
+    if (dbRaw === undefined) return;
+    const list = Array.isArray(dbRaw) ? dbRaw : [];
+    setRows(list);
+    list.forEach((r) => { if (r.kind === "project" && r.project_id) loadBackups(r.project_id); });
+    setLoading(false);
+  }, [dbRaw]);
+  useEffect(() => { if (limitsRaw) setMyLimits(limitsRaw); }, [limitsRaw]);
 
   const mask = (url: string, pw: string) => url.replace(`:${pw}@`, ":****@");
 
