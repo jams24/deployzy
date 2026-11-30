@@ -10,6 +10,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { API, headers, type Project } from "./project-shared";
+import { useApi } from "@/lib/swr";
 
 interface ProjectCtxValue {
   project: Project;
@@ -25,6 +26,8 @@ interface ProjectCtxValue {
   remove: () => Promise<void>;
 }
 
+interface ProjectResponse { project: Project; server?: Project["server"] }
+
 const ProjectCtx = createContext<ProjectCtxValue | null>(null);
 
 export function useProject(): ProjectCtxValue {
@@ -35,59 +38,42 @@ export function useProject(): ProjectCtxValue {
 
 export function ProjectProvider({ id, children }: { id: string; children: React.ReactNode }) {
   const router = useRouter();
-  const [project, setProject] = useState<Project | null>(null);
-  const [notFound, setNotFound] = useState(false);
   const [deploying, setDeploying] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const deployTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      const res = await fetch(`${API}/api/v1/projects/${id}`, { headers: headers() });
-      if (res.status === 404) { setNotFound(true); return; }
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.project) setProject({ ...data.project, server: data.server ?? null });
-      }
-    } catch {}
-  }, [id]);
+  // The project record is cached + shared via SWR, so returning to any
+  // /projects/[id]/* tab paints instantly from cache. SWR owns the polling:
+  // 3s while building (fast badge/button updates), 15s otherwise — the slow
+  // poll also catches auto-deploys (GitHub webhook) the frontend didn't fire.
+  const { data, error, mutate } = useApi<ProjectResponse>(`/api/v1/projects/${id}`, {
+    refreshInterval: (latest) => (latest?.project?.status === "building" ? 3000 : 15000),
+  });
+  const project: Project | null = data?.project ? { ...data.project, server: data.server ?? null } : null;
+  const notFound = error?.status === 404;
 
-  useEffect(() => { refresh(); }, [refresh]);
-
-  // Slow unconditional poll — catches auto-deploys (GitHub webhook) and any
-  // status changes the frontend didn't trigger itself.
-  useEffect(() => {
-    const t = setInterval(refresh, 15000);
-    return () => clearInterval(t);
-  }, [refresh]);
-
-  // Fast poll (3 s) while building so the badge/buttons update quickly.
-  useEffect(() => {
-    if (project?.status !== "building") return;
-    const t = setInterval(refresh, 3000);
-    return () => clearInterval(t);
-  }, [project?.status, refresh]);
+  const refresh = useCallback(async () => { await mutate(); }, [mutate]);
 
   useEffect(() => () => { if (deployTimer.current) clearTimeout(deployTimer.current); }, []);
 
   const deploy = useCallback(async (opts?: { commitSha?: string; stay?: boolean }) => {
     setDeploying(true);
-    // Optimistic: flips the badge to "building" before the next poll.
-    setProject((prev) => (prev ? { ...prev, status: "building" } : prev));
+    // Optimistic: flip the badge to "building" before the next revalidation.
+    mutate((cur) => (cur ? { ...cur, project: { ...cur.project, status: "building" } } : cur), { revalidate: false });
     await fetch(`${API}/api/v1/projects/${id}/deploy`, {
       method: "POST", headers: headers(),
       body: opts?.commitSha ? JSON.stringify({ commit_sha: opts.commitSha }) : undefined,
     });
-    refresh();
+    mutate();
     if (!opts?.stay) router.push(`/projects/${id}/logs`);
     deployTimer.current = setTimeout(() => setDeploying(false), 3000);
-  }, [id, refresh, router]);
+  }, [id, mutate, router]);
 
   const stop = useCallback(async () => {
-    setProject((prev) => (prev ? { ...prev, status: "stopped" } : prev));
+    mutate((cur) => (cur ? { ...cur, project: { ...cur.project, status: "stopped" } } : cur), { revalidate: false });
     await fetch(`${API}/api/v1/projects/${id}/stop`, { method: "POST", headers: headers() });
-    refresh();
-  }, [id, refresh]);
+    mutate();
+  }, [id, mutate]);
 
   const move = useCallback(async (workerServerId: string) => {
     setDeploying(true);
@@ -100,9 +86,9 @@ export function ProjectProvider({ id, children }: { id: string; children: React.
       setDeploying(false);
       return;
     }
-    refresh();
+    mutate();
     deployTimer.current = setTimeout(() => setDeploying(false), 3000);
-  }, [id, refresh]);
+  }, [id, mutate]);
 
   const remove = useCallback(async () => {
     // Tearing down the container can take several seconds — keep the button

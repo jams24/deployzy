@@ -10,6 +10,7 @@ import { EmptyState, IconTile, PageHeader, StackIcon, StatusPill } from "@/compo
 import { RowMenu } from "@/components/dashboard/row-menu";
 import { cn } from "@/lib/utils";
 import { useCallback, useEffect, useState } from "react";
+import { useApi } from "@/lib/swr";
 import { showPlanLimit } from "@/components/upgrade-dialog";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
@@ -44,6 +45,12 @@ function ProjectsContent() {
   const searchParams = useSearchParams();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
+  // Project list is cached + shared via SWR (instant paint on revisit). SWR
+  // owns the polling — 3s while anything is building, 15s otherwise — which
+  // replaces the two manual poll effects this page used to run.
+  const { data: projectsRaw, mutate: mutateProjects } = useApi<Project[]>("/api/v1/projects", {
+    refreshInterval: (list) => (Array.isArray(list) && list.some((p) => p.status === "building") ? 3000 : 15000),
+  });
   const [ghConnected, setGhConnected] = useState(false);
   const [ghUsername, setGhUsername] = useState("");
   const [ghRepos, setGhRepos] = useState<GitHubRepo[]>([]);
@@ -149,18 +156,19 @@ function ProjectsContent() {
     setLoadingRepos(false);
   }
 
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch(`${API}/api/v1/projects`, { headers: headers() });
-      if (res.ok) {
-        // A project whose server went offline isn't really "running" — show it
-        // as offline so the card offers Deploy (which fails over elsewhere).
-        const list: Project[] = await res.json();
-        setProjects(list.map((p) => (p.server_offline && p.status !== "building" ? { ...p, status: "offline" } : p)));
-      }
-    } catch {}
+  // Revalidate the SWR cache; the offline transform + local-state sync run in
+  // the effect below (kept as `load` so existing call sites are unchanged).
+  const load = useCallback(async () => { await mutateProjects(); }, [mutateProjects]);
+
+  // Mirror SWR data into local state so the page's optimistic setProjects
+  // updates keep working. A project whose server went offline shows as offline
+  // (so the card offers Deploy, which fails over elsewhere).
+  useEffect(() => {
+    if (projectsRaw === undefined) return;
+    const list = Array.isArray(projectsRaw) ? projectsRaw : [];
+    setProjects(list.map((p) => (p.server_offline && p.status !== "building" ? { ...p, status: "offline" } : p)));
     setLoading(false);
-  }, []);
+  }, [projectsRaw]);
 
   function selectRepoForImport(repo: GitHubRepo) {
     setImportRepo(repo);
@@ -244,9 +252,10 @@ function ProjectsContent() {
 
   async function deploy(id: string) {
     setDeploying(id);
-    // Optimistically mark as building so the polling useEffect kicks in immediately.
+    // Optimistically mark as building; SWR then fast-polls (3s) while building.
     setProjects((prev) => prev.map((p) => p.id === id ? { ...p, status: "building" } : p));
     await fetch(`${API}/api/v1/projects/${id}/deploy`, { method: "POST", headers: headers() });
+    load();
     setTimeout(() => setDeploying(null), 3000);
   }
 
@@ -263,27 +272,12 @@ function ProjectsContent() {
     setGhConnected(false); setGhUsername(""); setGhRepos([]);
   }
 
-  // Deferred so the mount effect doesn't synchronously trigger a setState.
+  // GitHub status on mount; the project list loads itself via SWR.
   useEffect(() => {
-    const t = setTimeout(() => { load(); loadGHStatus(); }, 0);
+    const t = setTimeout(() => { loadGHStatus(); }, 0);
     return () => clearTimeout(t);
-  }, [load, loadGHStatus]);
+  }, [loadGHStatus]);
 
-  // Slow unconditional poll — catches auto-deploys (GitHub webhook), BYOC
-  // status changes, and anything else the frontend didn't trigger itself.
-  useEffect(() => {
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
-  }, [load]);
-
-  // Fast poll (3 s) while any project is actively building so the badge
-  // and buttons update quickly without waiting for the 15 s tick.
-  useEffect(() => {
-    const hasBuilding = projects.some(p => p.status === "building");
-    if (!hasBuilding) return;
-    const t = setInterval(load, 3000);
-    return () => clearInterval(t);
-  }, [projects, load]);
 
   const filteredRepos = (ghRepos || []).filter((r) =>
     !repoSearch || r.name.toLowerCase().includes(repoSearch.toLowerCase()) || r.full_name.toLowerCase().includes(repoSearch.toLowerCase())
