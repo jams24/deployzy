@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import useSWR from "swr";
 import {
   Users, Rocket, Activity, Radio, Globe, HardDrive, AlertTriangle, Flag, Server,
   UserPlus, CheckCircle2, Loader2,
@@ -266,20 +267,20 @@ export function OverviewDashboard({
 }: {
   apiBase: string; headers: () => Record<string, string>; refreshKey?: number; onNavigate?: (tab: string) => void;
 }) {
-  const [o, setO] = useState<Overview | null>(null);
-  const [err, setErr] = useState("");
-  const load = useCallback(async () => {
-    try {
+  // Cached via SWR so returning to the admin Overview paints instantly;
+  // keepPreviousData keeps the dashboard up during the Live/refresh revalidate.
+  const { data: o, error, mutate } = useSWR<Overview>(
+    "admin:overview",
+    async () => {
       const res = await fetch(`${apiBase}/api/v1/admin/overview`, { headers: headers() });
-      if (!res.ok) { setErr(`Couldn't load overview (HTTP ${res.status})`); return; }
-      setO(await res.json()); setErr("");
-    } catch { setErr("Couldn't load overview (network error)"); }
-  }, [apiBase, headers]);
-  useEffect(() => {
-    let alive = true;
-    const t = setTimeout(() => { if (alive) load(); }, 0);
-    return () => { alive = false; clearTimeout(t); };
-  }, [load, refreshKey]);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()) as Overview;
+    },
+    { keepPreviousData: true },
+  );
+  const err = error ? "Couldn't load overview" : "";
+  // The admin header's Live/refresh control bumps refreshKey → revalidate.
+  useEffect(() => { if (refreshKey !== undefined) void mutate(); }, [refreshKey, mutate]);
 
   const k = useMemo(() => {
     if (!o) return null;
