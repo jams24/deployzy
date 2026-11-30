@@ -2,13 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRightIcon, ArrowSquareOutIcon, CaretRightIcon, DatabaseIcon, GitBranchIcon, GlobeHemisphereWestIcon, GlobeSimpleIcon, LightningIcon, MagnifyingGlassIcon, PlugsConnectedIcon, PlusIcon, RocketLaunchIcon } from "@phosphor-icons/react";
+import { ArrowRightIcon, ArrowSquareOutIcon, CaretRightIcon, DatabaseIcon, GitBranchIcon, GlobeHemisphereWestIcon, GlobeSimpleIcon, LightningIcon, PlugsConnectedIcon, RocketLaunchIcon } from "@phosphor-icons/react";
 import { AnimatedCounter } from "@/components/marketing/animated-counter";
-import { openCommandMenu } from "@/components/dashboard/command-menu";
-import { EmptyState, PanelHeader, StackIcon, StatusPill, statusTone, type Tone } from "@/components/dashboard/kit";
+import { EmptyState, StackIcon, StatusPill, statusTone, type Tone } from "@/components/dashboard/kit";
 import { API, headers } from "@/components/project/project-shared";
 import type { UsageResponse } from "@/components/billing/types";
-import { useModKey } from "@/lib/use-me";
 import { cn } from "@/lib/utils";
 
 // Overview: the dashboard landing. A framed "at a glance" row (fleet health and
@@ -52,7 +50,6 @@ function greeting() {
 }
 
 export default function OverviewPage() {
-  const mod = useModKey();
   const [user, setUser] = useState<Me | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [tunnels, setTunnels] = useState<Tunnel[]>([]);
@@ -148,7 +145,7 @@ export default function OverviewPage() {
   return (
     <div className="space-y-5">
       {/* Welcome — a quiet row above the frames */}
-      <div className="rise flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="rise">
         <div className="min-w-0">
           <p className="eyebrow">{today}</p>
           <h1 className="mt-1 text-[19px] font-semibold leading-[1.2] tracking-[-0.02em] sm:text-[21px]">
@@ -162,19 +159,6 @@ export default function OverviewPage() {
                 ? `${byTone.ok} of ${total} up · ${byTone.bad} need${byTone.bad === 1 ? "s" : ""} attention`
                 : `${byTone.ok} of ${total} up${byTone.busy ? ` · ${byTone.busy} building` : " · all healthy"}`}
           </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="hidden sm:contents">
-            <button type="button" onClick={openCommandMenu} className="pill pill-line pill-xs">
-              <MagnifyingGlassIcon className="h-3.5 w-3.5" />
-              Search
-              <kbd className="rounded border px-1 font-mono text-[10.5px] text-muted-foreground">{mod}K</kbd>
-            </button>
-          </span>
-          <Link href="/new" className="pill pill-new">
-            <PlusIcon className="h-4 w-4" weight="regular" />
-            New
-          </Link>
         </div>
       </div>
 
@@ -210,15 +194,15 @@ export default function OverviewPage() {
             />
           ) : (
             <div className="surface overflow-hidden rounded-[16px]">
-              <PanelHeader
-                title="Projects"
-                count={total}
-                action={
-                  <Link href="/projects" className="group flex items-center gap-1 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground">
-                    View all <ArrowRightIcon className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                  </Link>
-                }
-              />
+              <div className="flex items-center justify-between border-b border-[var(--dz-hairline)] px-4 py-2.5 sm:px-5">
+                <p className="eyebrow flex items-center gap-2">
+                  Projects
+                  <span className="figure rounded-full bg-foreground/[0.06] px-1.5 py-px text-[11px] font-medium tracking-normal text-muted-foreground">{total}</span>
+                </p>
+                <Link href="/projects" className="group flex items-center gap-1 text-[12px] text-muted-foreground transition-colors hover:text-foreground">
+                  View all <ArrowRightIcon className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                </Link>
+              </div>
               <div className="flex gap-1.5 overflow-x-auto border-b border-[var(--dz-hairline)] px-4 py-2 sm:px-5" role="tablist">
                 {(
                   [
@@ -312,7 +296,12 @@ export default function OverviewPage() {
 
           {activeTunnels.length > 0 && (
             <div className="surface overflow-hidden rounded-[16px]">
-              <PanelHeader title="Live tunnels" count={activeTunnels.length} />
+              <div className="flex items-center gap-2 border-b border-[var(--dz-hairline)] px-4 py-2.5 sm:px-5">
+                <p className="eyebrow flex items-center gap-2">
+                  Live tunnels
+                  <span className="figure rounded-full bg-foreground/[0.06] px-1.5 py-px text-[11px] font-medium tracking-normal text-muted-foreground">{activeTunnels.length}</span>
+                </p>
+              </div>
               <ul className="divide-y divide-[var(--dz-hairline)]">
                 {activeTunnels.slice(0, 4).map((t) => (
                   <li key={t.url} className="flex items-center gap-3 px-4 py-2.5 sm:px-5">
