@@ -4,7 +4,7 @@
 // strip, the traffic chart and the top lists (pages, referrers, countries,
 // browsers, OS, devices), plus the optional client snippet.
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { AppWindowIcon, CaretDownIcon, CheckIcon, CopyIcon, CursorClickIcon, DeviceMobileIcon, EyeIcon, FileTextIcon, GlobeSimpleIcon, type Icon as PhosphorIcon, LinkSimpleIcon, MonitorIcon, RepeatIcon, RobotIcon } from "@phosphor-icons/react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,7 @@ import {
   SERIES_2, ChartTooltip, SERIES_1, Segmented, Sparkline, StatCell, axisProps, gridProps, tickLabel,
 } from "@/components/project/charts";
 import { API, fmtNum, headers, type SiteOverview, type SiteTopRow } from "@/components/project/project-shared";
+import useSWR from "swr";
 import { countryName, flag } from "@/lib/geo";
 
 const RANGES = [
@@ -83,25 +84,24 @@ const SNIPPET = '<script defer src="/__sm/analytics.js"></script>';
 
 export default function ProjectAnalyticsPage() {
   const { project: p } = useProject();
-  const [data, setData] = useState<SiteOverview | null>(null);
   const [range, setRange] = useState<Range>("24h");
-  const [top, setTop] = useState<Record<string, SiteTopRow[]>>({});
-  const [loaded, setLoaded] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const load = useCallback(async (r: Range) => {
-    try {
+  // Cached + shared via SWR, re-keyed by range and polled every 30s so the
+  // realtime counter feels live. The fetcher bundles the overview + every
+  // top-list field into one cached payload per range; keepPreviousData keeps
+  // the charts up while a new range loads instead of flashing empty.
+  const { data: bundle, isLoading } = useSWR(
+    `analytics:${p.id}:${range}`,
+    async (): Promise<{ overview: SiteOverview | null; top: Record<string, SiteTopRow[]> }> => {
       const fields = TOP_FIELDS.map((f) => f.field);
       const [oRes, ...topReses] = await Promise.all([
-        fetch(`${API}/api/v1/projects/${p.id}/analytics?range=${r}`, { headers: headers() }),
+        fetch(`${API}/api/v1/projects/${p.id}/analytics?range=${range}`, { headers: headers() }),
         ...fields.map((f) =>
-          fetch(`${API}/api/v1/projects/${p.id}/analytics/top?field=${f}&range=${r}`, { headers: headers() }),
+          fetch(`${API}/api/v1/projects/${p.id}/analytics/top?field=${f}&range=${range}`, { headers: headers() }),
         ),
       ]);
-      if (oRes.ok) {
-        setData(await oRes.json());
-        setRange(r);
-      }
+      const overview = oRes.ok ? ((await oRes.json()) as SiteOverview) : null;
       const topByField: Record<string, SiteTopRow[]> = {};
       for (let i = 0; i < topReses.length; i++) {
         if (topReses[i].ok) {
@@ -109,22 +109,13 @@ export default function ProjectAnalyticsPage() {
           topByField[fields[i]] = Array.isArray(rows) ? rows : [];
         }
       }
-      setTop(topByField);
-    } catch {}
-    setLoaded(true);
-  }, [p.id]);
-
-  // Deferred so the mount effect doesn't synchronously trigger a setState.
-  useEffect(() => {
-    const t = setTimeout(() => load("24h"), 0);
-    return () => clearTimeout(t);
-  }, [load]);
-
-  // Refresh every 30s — the realtime counter should feel live.
-  useEffect(() => {
-    const t = setInterval(() => load(range), 30000);
-    return () => clearInterval(t);
-  }, [load, range]);
+      return { overview, top: topByField };
+    },
+    { refreshInterval: 30000 },
+  );
+  const data = bundle?.overview ?? null;
+  const top = bundle?.top ?? {};
+  const loaded = !isLoading;
 
   const ts = (data?.timeseries || []).map((t) => ({ ...t, label: tickLabel(t.ts, range) }));
   const hasTraffic = ts.some((t) => t.pageviews > 0 || t.visitors > 0);
@@ -150,7 +141,7 @@ export default function ProjectAnalyticsPage() {
         ) : (
           <p className="text-[13.5px] text-muted-foreground">Cookieless analytics, collected at the edge.</p>
         )}
-        <Segmented label="Time range" value={range} options={RANGES} onChange={(r) => load(r)} className="w-full sm:w-auto" />
+        <Segmented label="Time range" value={range} options={RANGES} onChange={(r) => setRange(r)} className="w-full sm:w-auto" />
       </div>
 
       {/* Stat strip */}

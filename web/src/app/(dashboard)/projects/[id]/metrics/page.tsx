@@ -4,7 +4,7 @@
 // since start), CPU and memory charts, network traffic per interval, and the
 // month's bandwidth. Samples are scraped every 30s.
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowDownIcon, ArrowRightIcon, ArrowsClockwiseIcon, ArrowUpIcon, CpuIcon, MemoryIcon, PulseIcon, TreeStructureIcon, WifiHighIcon } from "@phosphor-icons/react";
 import {
@@ -17,9 +17,10 @@ import {
   SERIES_2, ChartTooltip, SERIES_1, Segmented, Sparkline, StatCell, axisProps, gridProps, tickLabel,
 } from "@/components/project/charts";
 import {
-  API, fmtBytes, fmtGB, headers,
+  fmtBytes, fmtGB,
   type Bandwidth, type MetricSample,
 } from "@/components/project/project-shared";
+import { useApi } from "@/lib/swr";
 
 const RANGES = [
   { id: "1h", label: "1h" },
@@ -69,41 +70,24 @@ function Collecting() {
 
 export default function ProjectMetricsPage() {
   const { project: p } = useProject();
-  const [samples, setSamples] = useState<MetricSample[]>([]);
   const [range, setRange] = useState<Range>("1h");
-  const [loaded, setLoaded] = useState(false);
-  const [bandwidth, setBandwidth] = useState<Bandwidth | null>(null);
-
-  const load = useCallback(async (r: Range) => {
-    try {
-      const res = await fetch(`${API}/api/v1/projects/${p.id}/metrics?range=${r}`, { headers: headers() });
-      if (res.ok) {
-        const data = await res.json();
-        setSamples(Array.isArray(data.samples) ? data.samples : []);
-        setRange(r);
-      }
-    } catch {}
-    setLoaded(true);
-  }, [p.id]);
-
-  const loadBandwidth = useCallback(async () => {
-    try {
-      const res = await fetch(`${API}/api/v1/projects/${p.id}/bandwidth`, { headers: headers() });
-      if (res.ok) setBandwidth(await res.json());
-    } catch {}
-  }, [p.id]);
-
-  // Deferred so the mount effect doesn't synchronously trigger a setState.
-  useEffect(() => {
-    const t = setTimeout(() => { load("1h"); loadBandwidth(); }, 0);
-    return () => clearTimeout(t);
-  }, [load, loadBandwidth]);
-
-  // Refresh at 30s (matches the scraper cadence).
-  useEffect(() => {
-    const t = setInterval(() => load(range), 30000);
-    return () => clearInterval(t);
-  }, [load, range]);
+  const running = p.status === "running";
+  // Cached + shared via SWR, re-keyed by range (each range keeps its own cached
+  // series) and polled at the 30s scraper cadence. keepPreviousData holds the
+  // chart up while a new range loads instead of flashing empty. Null key when
+  // the project isn't running, so we don't poll a stopped container.
+  const { data: metricsData, isLoading } = useApi<{ samples: MetricSample[] }>(
+    running ? `/api/v1/projects/${p.id}/metrics?range=${range}` : null,
+    { refreshInterval: 30000 },
+  );
+  const { data: bandwidthData, mutate: mutateBandwidth } = useApi<Bandwidth>(
+    running ? `/api/v1/projects/${p.id}/bandwidth` : null,
+    { refreshInterval: 30000 },
+  );
+  const rawSamples = metricsData?.samples;
+  const samples: MetricSample[] = Array.isArray(rawSamples) ? rawSamples : [];
+  const bandwidth = bandwidthData ?? null;
+  const loaded = !isLoading;
 
   if (p.status !== "running") {
     return (
@@ -143,7 +127,7 @@ export default function ProjectMetricsPage() {
           <span className="relative inline-flex h-2 w-2"><span className="live-dot bg-brand" aria-hidden /></span>
           Live · updates every 30 seconds
         </p>
-        <Segmented label="Time range" value={range} options={RANGES} onChange={(r) => load(r)} className="w-full sm:w-auto" />
+        <Segmented label="Time range" value={range} options={RANGES} onChange={(r) => setRange(r)} className="w-full sm:w-auto" />
       </div>
 
       {/* Stat strip */}
@@ -253,7 +237,7 @@ export default function ProjectMetricsPage() {
               <p className="text-[14px] font-semibold tracking-[-0.01em]">Bandwidth</p>
               <p className="text-[13px] text-muted-foreground">This month</p>
             </div>
-            <button type="button" onClick={loadBandwidth} aria-label="Refresh bandwidth" className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground">
+            <button type="button" onClick={() => mutateBandwidth()} aria-label="Refresh bandwidth" className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground">
               <ArrowsClockwiseIcon className="h-3.5 w-3.5" />
             </button>
           </div>
