@@ -702,17 +702,14 @@ function ProjectRow({ p, grid, deploying, onDeploy, onStop }: {
     />
   );
 
+  const chip = "inline-flex min-w-0 items-center gap-1 rounded border border-[var(--dz-hairline)] bg-foreground/[0.03] px-1.5 py-0.5 font-mono text-[11px] text-foreground/70";
   const meta = (
     <>
-      <span className="capitalize">{p.framework || "custom"}</span>
+      <span className={chip}><StackIcon stack={p.framework} className="h-3.5 w-3.5" /><span className="capitalize">{p.framework || "custom"}</span></span>
       {p.github_repo && (
-        <>
-          <span aria-hidden className="text-foreground/20">·</span>
-          <span className="inline-flex min-w-0 items-center gap-1"><GitBranchIcon className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{p.github_repo}</span></span>
-        </>
+        <span className={`${chip} max-w-full`}><GitBranchIcon className="h-3 w-3 shrink-0 opacity-70" /><span className="truncate">{p.github_repo}</span></span>
       )}
-      <span aria-hidden className="text-foreground/20">·</span>
-      <span className="whitespace-nowrap">{timeAgo(p.last_deploy_at)}</span>
+      <span className={chip}><span className="text-foreground/40">deployed</span>{timeAgo(p.last_deploy_at)}</span>
     </>
   );
 
@@ -744,7 +741,7 @@ function ProjectRow({ p, grid, deploying, onDeploy, onStop }: {
           </div>
           <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>{menu}</div>
         </div>
-        <div className="mt-3 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-muted-foreground">{meta}</div>
+        <div className="mt-3 flex min-w-0 flex-wrap items-center gap-1.5">{meta}</div>
         <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--dz-hairline)] pt-3">
           <div className="flex min-w-0 items-center gap-1.5"><StatusPill status={p.status} />{labels}</div>
           <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>{primary}</div>
@@ -771,7 +768,7 @@ function ProjectRow({ p, grid, deploying, onDeploy, onStop }: {
         </div>
         <div className="mt-0.5 flex min-w-0 items-center gap-x-1.5 text-[12.5px] text-muted-foreground">
           <span className="truncate">{url}</span>
-          <span className="hidden min-w-0 items-center gap-x-1.5 md:inline-flex"><span aria-hidden className="text-foreground/20">·</span>{meta}</span>
+          <span className="hidden min-w-0 items-center gap-1.5 md:inline-flex">{meta}</span>
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
