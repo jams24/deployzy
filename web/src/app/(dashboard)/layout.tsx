@@ -176,7 +176,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <Sidebar className="hidden md:flex" />
         <MobileDrawer open={drawerOpen} onClose={closeDrawer} />
 
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[oklch(0.982_0_0)] dark:bg-transparent">
           <Topbar onMenu={openDrawer} />
           <AnnouncementBanner />
           <main className="relative flex-1 overflow-y-auto overscroll-contain">

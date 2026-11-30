@@ -321,7 +321,7 @@ export default function BillingPage() {
                 The new limits apply right now, with nothing to redeploy. A receipt is on its way to your inbox.
               </p>
               {tiles.length > 0 && (
-                <dl className="surface mt-7 grid grid-cols-3 divide-x divide-[var(--dz-hairline)] overflow-hidden rounded-[20px] text-left">
+                <dl className="surface mt-7 grid grid-cols-3 divide-x divide-[var(--dz-hairline)] overflow-hidden rounded-[16px] text-left">
                   {tiles.map((t) => (
                     <div key={t.label} className="p-3.5">
                       <dt className="text-[12.5px] text-muted-foreground">{t.label}</dt>

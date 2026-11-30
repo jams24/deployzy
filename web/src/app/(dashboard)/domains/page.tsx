@@ -356,7 +356,7 @@ export default function DomainsPage() {
       {loadErr && <p role="alert" className="text-[13.5px] text-red-600 dark:text-red-400">{loadErr}</p>}
 
       {domains === null ? (
-        <div className="surface divide-y divide-[var(--dz-hairline)] rounded-[20px]">
+        <div className="surface divide-y divide-[var(--dz-hairline)] rounded-[16px]">
           {[0, 1].map((i) => (
             <div key={i} className="px-5 py-4">
               <div className="h-4 w-48 animate-pulse rounded bg-foreground/[0.06]" />
@@ -378,7 +378,7 @@ export default function DomainsPage() {
           action={addButton}
         />
       ) : (
-        <ul className="surface divide-y divide-[var(--dz-hairline)] overflow-hidden rounded-[20px]">
+        <ul className="surface divide-y divide-[var(--dz-hairline)] overflow-hidden rounded-[16px]">
           {domains.map((d) => <DomainRow key={`${d.id}:${d.verified}:${d.target_subdomain}`} d={d} onChanged={load} />)}
         </ul>
       )}

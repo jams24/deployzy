@@ -53,7 +53,7 @@ function TrafficChart({ data, range, totals }: { data: Data["series"]; range: Ra
     { label: "Visitors", color: SERIES_2, value: totals.visitors },
   ];
   return (
-    <div className="ov-rise surface rounded-[20px] p-4 sm:p-5" style={{ animationDelay: "240ms" }}>
+    <div className="ov-rise surface rounded-[16px] p-4 sm:p-5" style={{ animationDelay: "240ms" }}>
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <p className="text-[14.5px] font-semibold tracking-tight">Traffic to your apps</p>
         <div className="flex items-center gap-5">
@@ -133,7 +133,7 @@ function TopList({ title, rows, render, delay }: {
 }) {
   const max = Math.max(1, ...rows.map((r) => r.count));
   return (
-    <div className="ov-rise surface rounded-[20px] p-4 sm:p-5" style={{ animationDelay: `${delay}ms` }}>
+    <div className="ov-rise surface rounded-[16px] p-4 sm:p-5" style={{ animationDelay: `${delay}ms` }}>
       <div className="flex items-center justify-between text-[12.5px] text-muted-foreground">
         <p className="text-[14.5px] font-semibold tracking-tight text-foreground">{title}</p>
         {rows.length > 0 && <span>Requests</span>}
@@ -202,12 +202,12 @@ export default function AnalyticsPage() {
         }
       />
 
-      {error && !d && <div className="rounded-[20px] border border-red-500/30 bg-red-500/[0.05] px-4 py-6 text-center text-[14px] text-red-600 dark:text-red-400">{error}</div>}
+      {error && !d && <div className="rounded-[16px] border border-red-500/30 bg-red-500/[0.05] px-4 py-6 text-center text-[14px] text-red-600 dark:text-red-400">{error}</div>}
 
       {!d ? (
         !error && (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-[150px] animate-pulse rounded-[20px] bg-foreground/[0.05]" />)}
+            {Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-[150px] animate-pulse rounded-[16px] bg-foreground/[0.05]" />)}
           </div>
         )
       ) : d.project_count === 0 && d.tunnels.sessions === 0 ? (
@@ -249,7 +249,7 @@ export default function AnalyticsPage() {
 
           <div className="grid gap-4 @5xl:grid-cols-3">
             <div className="min-w-0 @5xl:col-span-2"><TrafficChart data={d.series} range={range} totals={d.totals} /></div>
-            <div className="ov-rise surface flex flex-col rounded-[20px] p-4 sm:p-5" style={{ animationDelay: "300ms" }}>
+            <div className="ov-rise surface flex flex-col rounded-[16px] p-4 sm:p-5" style={{ animationDelay: "300ms" }}>
               <p className="text-[14.5px] font-semibold tracking-tight">Tunnels</p>
               <dl className="mt-3 divide-y divide-[var(--dz-hairline)]">
                 {[
@@ -269,7 +269,7 @@ export default function AnalyticsPage() {
             </div>
           </div>
 
-          <div className="ov-rise surface rounded-[20px] p-4 sm:p-5" style={{ animationDelay: "360ms" }}>
+          <div className="ov-rise surface rounded-[16px] p-4 sm:p-5" style={{ animationDelay: "360ms" }}>
             <div className="flex items-center justify-between gap-2">
               <p className="text-[14.5px] font-semibold tracking-tight">Your apps</p>
               <span className="text-[12.5px] text-muted-foreground">{activeApps.length} of {d.projects.length} with traffic</span>

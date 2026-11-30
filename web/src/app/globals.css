@@ -779,11 +779,11 @@ html:not(.dark) .gradient-border { --gb-bg: #ffffff; }
 /* Dashboard surfaces. @utility puts these in Tailwind's utilities layer, so
    page classes like p-4 or hover:border-* still override them (plain classes
    such as .pill/.panel are unlayered and win over utilities). */
-:root { --dz-surface: oklch(1 0 0); --dz-surface-shadow: 0 1px 2px oklch(0 0 0 / 0.04), 0 1px 0 oklch(0 0 0 / 0.02); }
-.dark { --dz-surface: oklch(1 0 0 / 0.028); --dz-surface-shadow: none; }
+:root { --dz-surface: oklch(1 0 0); --dz-surface-shadow: 0 1px 2px oklch(0 0 0 / 0.05), 0 2px 5px -2px oklch(0 0 0 / 0.045); --dz-card-border: oklch(0 0 0 / 0.1); }
+.dark { --dz-surface: oklch(1 0 0 / 0.028); --dz-surface-shadow: none; --dz-card-border: oklch(1 0 0 / 0.085); }
 @utility surface {
   border-width: 1px;
-  border-color: var(--dz-hairline);
+  border-color: var(--dz-card-border);
   background-color: var(--dz-surface);
   box-shadow: var(--dz-surface-shadow);
 }
