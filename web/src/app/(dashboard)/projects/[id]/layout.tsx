@@ -36,6 +36,7 @@ function ProjectHeader() {
   const reup = useReupload(p.id, afterReupload);
   const url = `${p.subdomain}.deployzy.app`;
   const branch = p.github_branch || p.branch || "main";
+  const chip = "inline-flex min-w-0 items-center gap-1.5 rounded-md border border-[var(--dz-hairline)] bg-foreground/[0.03] px-2 py-[3px] font-mono text-[11.5px]";
 
   return (
     <div>
@@ -74,26 +75,32 @@ function ProjectHeader() {
                 <span key={l} className="inline-flex h-[20px] items-center rounded-full bg-brand-cyan/10 px-2 text-[11.5px] font-medium text-cyan-700 dark:text-brand-cyan">{l}</span>
               ))}
             </div>
-            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-muted-foreground">
-              <a href={`https://${url}`} target="_blank" rel="noopener" className="group inline-flex min-w-0 max-w-full items-center gap-1 text-foreground/80 transition-colors hover:text-foreground">
+            <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-1.5">
+              <a href={`https://${url}`} target="_blank" rel="noopener" className={`group ${chip} max-w-full text-foreground/75 transition-colors hover:border-foreground/20 hover:text-foreground`}>
                 <span className="truncate">{url}</span>
-                <ArrowUpRightIcon className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                <ArrowUpRightIcon className="h-3 w-3 shrink-0 opacity-60 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
               </a>
-              <span aria-hidden className="text-foreground/20">·</span>
-              <span className="capitalize">{p.framework || "custom"}</span>
+              <span className={chip}>
+                <StackIcon stack={p.framework} className="h-3.5 w-3.5" />
+                <span className="capitalize text-foreground/75">{p.framework || "custom"}</span>
+              </span>
               {p.github_repo && (
-                <>
-                  <span aria-hidden className="text-foreground/20">·</span>
-                  <span className="inline-flex min-w-0 max-w-full items-center gap-1">
-                    <GitBranchIcon className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">{p.github_repo}</span>
-                    <span className="text-foreground/30">/</span>
-                    <span>{branch}</span>
-                  </span>
-                </>
+                <span className={`${chip} max-w-full`}>
+                  <GitBranchIcon className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                  <span className="truncate text-foreground/75">{p.github_repo}</span>
+                  <span className="text-foreground/30">/</span>
+                  <span className="shrink-0 text-foreground/75">{branch}</span>
+                </span>
               )}
-              {p.commit_sha && (<><span aria-hidden className="text-foreground/20">·</span><code className="font-mono text-[12px]">{p.commit_sha.slice(0, 7)}</code></>)}
-              {p.last_deploy_at && (<><span aria-hidden className="text-foreground/20">·</span><span className="whitespace-nowrap">Deployed {timeAgo(p.last_deploy_at)}</span></>)}
+              {p.commit_sha && (
+                <span className={chip}><span className="text-foreground/40">commit</span><span className="text-foreground/75">{p.commit_sha.slice(0, 7)}</span></span>
+              )}
+              {p.server?.label && (
+                <span className={chip}><span className="text-foreground/40">server</span><span className="text-foreground/75">{p.server.label}</span></span>
+              )}
+              {p.last_deploy_at && (
+                <span className={chip}><span className="text-foreground/40">deployed</span><span className="text-foreground/75">{timeAgo(p.last_deploy_at)}</span></span>
+              )}
             </div>
           </div>
         </div>
