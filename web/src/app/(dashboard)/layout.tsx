@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { BookOpenTextIcon, IconContext, ListIcon, MagnifyingGlassIcon, PlusIcon } from "@phosphor-icons/react";
+import { AnimatePresence, motion } from "framer-motion";
+import { BookOpenTextIcon, CaretDownIcon, DatabaseIcon, GlobeHemisphereWestIcon, IconContext, ListIcon, MagnifyingGlassIcon, PlusIcon, RocketLaunchIcon, SparkleIcon, SquaresFourIcon } from "@phosphor-icons/react";
 import { UpgradeDialogHost } from "@/components/upgrade-dialog";
 import { AuthGuard } from "@/components/dashboard/auth-guard";
 import { AnnouncementBanner } from "@/components/dashboard/announcement-banner";
@@ -24,6 +25,76 @@ import { SetupChecklist } from "@/components/onboarding/setup-checklist";
 
 const iconBtn =
   "flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground";
+
+// Create shortcuts behind the topbar split-button — each lands on a real flow.
+const CREATE_ITEMS = [
+  { href: "/new", icon: RocketLaunchIcon, title: "Deploy a project", desc: "Repo, folder or Docker image" },
+  { href: "/new/template", icon: SquaresFourIcon, title: "From a template", desc: "n8n, Ghost, Uptime Kuma…" },
+  { href: "/new?type=database", icon: DatabaseIcon, title: "New database", desc: "Postgres, Redis, Mongo, MySQL" },
+  { href: "/agent", icon: SparkleIcon, title: "Build with Agent", desc: "Describe it in plain English" },
+  { href: "/domains", icon: GlobeHemisphereWestIcon, title: "Add a domain", desc: "Serve on your own domain" },
+] as const;
+
+// Our take on Brimble's topbar Create control: an ink split-button — the left
+// half deploys, the caret opens shortcuts to the specific create flows.
+function CreateMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative ml-0.5">
+      <div className="flex items-center">
+        <Link href="/new" aria-label="Create new" className="pill pill-new !rounded-r-none !pr-2.5">
+          <PlusIcon className="h-4 w-4" weight="regular" />
+          <span className="hidden sm:inline">New</span>
+        </Link>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-label="More create options"
+          aria-expanded={open}
+          className="pill pill-new !rounded-l-none !px-1.5 border-l border-white/15 dark:border-black/20"
+        >
+          <CaretDownIcon weight="bold" className={`h-3 w-3 transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+      </div>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            className="absolute right-0 top-[calc(100%+8px)] z-40 w-[250px] origin-top-right overflow-hidden rounded-[14px] border bg-popover p-1.5 shadow-[0_24px_60px_-20px_rgba(0,0,0,.4)]"
+          >
+            <p className="eyebrow px-2.5 pb-1 pt-1.5">Create</p>
+            {CREATE_ITEMS.map((it) => (
+              <Link
+                key={it.title}
+                href={it.href}
+                onClick={() => setOpen(false)}
+                className="group flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 transition-colors hover:bg-muted"
+              >
+                <it.icon weight="duotone" className="dz-ico h-[18px] w-[18px] shrink-0 text-muted-foreground group-hover:text-foreground" />
+                <span className="min-w-0">
+                  <span className="block text-[13px] font-medium leading-tight">{it.title}</span>
+                  <span className="block truncate text-[11.5px] text-muted-foreground">{it.desc}</span>
+                </span>
+              </Link>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 function Topbar({ onMenu }: { onMenu: () => void }) {
   const pathname = usePathname();
@@ -64,11 +135,8 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
           Docs
         </a>
 
-        {/* Primary create action — always one tap from anywhere (Brimble-style) */}
-        <Link href="/new" aria-label="Create new" className="pill pill-new ml-0.5">
-          <PlusIcon className="h-[17px] w-[17px]" weight="regular" />
-          <span className="hidden sm:inline">New</span>
-        </Link>
+        {/* Primary create action — split-button with create shortcuts */}
+        <CreateMenu />
 
         <NotificationBell />
         <ThemeToggle />
