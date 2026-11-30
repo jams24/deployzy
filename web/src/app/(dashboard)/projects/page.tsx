@@ -20,7 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
   ArrowsClockwiseIcon, ArrowUpRightIcon, CaretDownIcon, CaretRightIcon, CircleNotchIcon, FolderIcon, FolderOpenIcon,
-  GearSixIcon, GitBranchIcon, GithubLogoIcon, MagnifyingGlassIcon, PlayIcon, PlusIcon, RocketLaunchIcon, RowsIcon,
+  GearSixIcon, GitBranchIcon, GithubLogoIcon, MagnifyingGlassIcon, PlayIcon, PlusIcon, RocketLaunchIcon, RowsIcon, XIcon,
   SlidersHorizontalIcon, SquaresFourIcon, StackSimpleIcon, StopIcon, TerminalWindowIcon,
 } from "@phosphor-icons/react";
 import { parseEnvText, autoFormatEnvText } from "@/lib/parseEnvText";
@@ -67,6 +67,7 @@ function ProjectsContent() {
   const [selectedServer, setSelectedServer] = useState("");
   // Labels
   const [labelFilter, setLabelFilter] = useState<string>("");
+  const [search, setSearch] = useState("");
   // List vs grid (Railway-style cards). Persisted; grid is the default.
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   useEffect(() => {
@@ -281,6 +282,18 @@ function ProjectsContent() {
 
   const filteredRepos = (ghRepos || []).filter((r) =>
     !repoSearch || r.name.toLowerCase().includes(repoSearch.toLowerCase()) || r.full_name.toLowerCase().includes(repoSearch.toLowerCase())
+  );
+
+  // Quick client-side search across the loaded project list (name, subdomain,
+  // repo), combined with the active label filter.
+  const q = search.trim().toLowerCase();
+  const visible = projects.filter(
+    (p) =>
+      (labelFilter === "" || (p.labels || []).includes(labelFilter)) &&
+      (q === "" ||
+        p.name.toLowerCase().includes(q) ||
+        (p.subdomain || "").toLowerCase().includes(q) ||
+        (p.repo_url || "").toLowerCase().includes(q)),
   );
 
   const importPh = getBuildPlaceholders(importRepo ? detectFramework(importRepo.language) : "node");
@@ -594,6 +607,22 @@ function ProjectsContent() {
         />
       ) : (
         <div className="mt-7 space-y-3">
+          {/* Quick project search */}
+          <div className="relative">
+            <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={`Search ${projects.length} project${projects.length === 1 ? "" : "s"} by name, domain or repo…`}
+              className="h-10 w-full rounded-[12px] border border-[var(--dz-hairline)] bg-background pl-9 pr-10 text-[13.5px] text-foreground placeholder:text-muted-foreground transition-colors focus:border-foreground/25 focus:outline-none focus:ring-2 focus:ring-brand/20 dark:bg-white/[0.03]"
+            />
+            {search && (
+              <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground">
+                <XIcon className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
           {/* Label filter bar — only show once there are any labels across projects */}
           {(() => {
             const allLabels = Array.from(new Set(projects.flatMap((p) => p.labels || []))).sort();
@@ -608,10 +637,15 @@ function ProjectsContent() {
               </div>
             );
           })()}
+          {visible.length === 0 && (
+            <div className="surface rounded-[16px] px-6 py-10 text-center text-[13.5px] text-muted-foreground">
+              {search ? <>No projects match “<span className="text-foreground">{search}</span>”.</> : "No projects match that filter."}
+            </div>
+          )}
           <div className={viewMode === "grid"
             ? "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
             : "surface divide-y divide-[var(--dz-hairline)] overflow-hidden rounded-[16px]"}>
-            {projects.filter((p) => labelFilter === "" || (p.labels || []).includes(labelFilter)).map((p) => (
+            {visible.map((p) => (
               <ProjectRow
                 key={p.id}
                 p={p}
