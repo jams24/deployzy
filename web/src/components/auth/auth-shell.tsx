@@ -1,147 +1,42 @@
 "use client";
 
 import Link from "next/link";
-import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
-import { AlertCircle, ArrowLeft, ArrowRight, Check, Copy, Database, Eye, EyeOff, Globe, Loader2, Rocket, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, Copy, Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { DeployzySystem } from "@/components/auth/deployzy-system";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
 
-const DeployField = dynamic(() => import("@/components/home/deploy-field"), { ssr: false });
-
 // ── Brand panel (desktop) ─────────────────────────────────────────────────
-// A typed terminal replay of the real product flow (only real CLI commands).
-// Lines appear one by one and the sequence loops. Under prefers-reduced-motion
-// every line renders at once.
-const SCRIPT: { t: "cmd" | "out" | "ok"; text: string }[] = [
-  { t: "cmd", text: "deployzy deploy" },
-  { t: "out", text: "Detected Next.js · building…" },
-  { t: "ok", text: "Live at https://my-app.deployzy.app" },
-  { t: "cmd", text: "deployzy http 3000" },
-  { t: "ok", text: "Forwarding https://a1b2.deployzy.com → localhost:3000" },
-  { t: "cmd", text: "deployzy logs my-app" },
-  { t: "out", text: "GET / 200 · 14ms  ·  GET /api/health 200 · 3ms" },
-];
-
-function TerminalReplay() {
-  const [shown, setShown] = useState(0);
-  const [typed, setTyped] = useState(0);
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
-
-  useEffect(() => {
-    if (reduced) return;
-    const line = SCRIPT[shown];
-    if (!line) {
-      const t = setTimeout(() => {
-        setShown(0);
-        setTyped(0);
-      }, 3200);
-      return () => clearTimeout(t);
-    }
-    if (line.t === "cmd" && typed < line.text.length) {
-      const t = setTimeout(() => setTyped((n) => n + 1), 45 + Math.random() * 40);
-      return () => clearTimeout(t);
-    }
-    const t = setTimeout(
-      () => {
-        setShown((n) => n + 1);
-        setTyped(0);
-      },
-      line.t === "cmd" ? 380 : 650,
-    );
-    return () => clearTimeout(t);
-  }, [shown, typed, reduced]);
-
-  const lines = reduced ? SCRIPT : SCRIPT.slice(0, shown + 1);
-  return (
-    <div className="overflow-hidden rounded-xl border border-white/10 bg-[#0b0c10]/85 shadow-2xl shadow-black/50 backdrop-blur-md">
-      <div className="flex items-center gap-1.5 border-b border-white/[0.06] px-4 py-2.5">
-        <span className="h-2.5 w-2.5 rounded-full bg-white/10" />
-        <span className="h-2.5 w-2.5 rounded-full bg-white/10" />
-        <span className="h-2.5 w-2.5 rounded-full bg-white/10" />
-        <span className="ml-2 font-mono text-[11.5px] text-white/40">~/my-app</span>
-      </div>
-      <div className="min-h-[188px] space-y-1.5 px-4 py-3.5 font-mono text-[12.5px] leading-relaxed">
-        {lines.map((l, i) => {
-          const isCurrent = !reduced && i === shown;
-          const text = l.t === "cmd" && isCurrent ? l.text.slice(0, typed) : l.text;
-          return (
-            <div key={i} className="auth-line break-all">
-              {l.t === "cmd" && (
-                <>
-                  <span className="text-brand">$</span> <span className="text-white">{text}</span>
-                  {isCurrent && <span className="auth-caret ml-0.5 inline-block h-3.5 w-1.5 translate-y-0.5 bg-white/80" />}
-                </>
-              )}
-              {l.t === "out" && <span className="text-white/45">{text}</span>}
-              {l.t === "ok" && (
-                <span className="text-brand">
-                  ✓ <span className="text-white/80">{text}</span>
-                </span>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-const POINTS = [
-  { icon: Rocket, text: "Deploy from GitHub, a Dockerfile or a folder" },
-  { icon: Globe, text: "Share localhost with a public HTTPS URL" },
-  { icon: Database, text: "Postgres, Redis, MongoDB and MySQL in one click" },
-];
-
+// "The Deployzy System" generative art is the hero; minimal copy overlays it.
 function BrandPanel() {
-  const card = useRef<HTMLDivElement>(null);
-  // The WebGL field only mounts where the panel is visible (lg and up).
   const wide = useMediaQuery("(min-width: 1024px)");
-
   return (
     <div className="hidden p-3 lg:sticky lg:top-0 lg:block lg:h-[100dvh]">
-      <div
-        ref={card}
-        className="dark grain relative isolate flex h-full flex-col justify-between overflow-hidden rounded-[24px] bg-[#0b0c10] p-10 text-white xl:p-14"
-      >
-        {wide && <DeployField className="absolute inset-0 -z-10" eventRef={card} />}
-        <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-[#0b0c10] from-25% via-[#0b0c10]/75 to-[#0b0c10]/5" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-28 bg-gradient-to-t from-[#0b0c10] to-transparent" />
+      <div className="dark relative isolate flex h-full flex-col justify-between overflow-hidden rounded-[24px] bg-[#0b0c10] p-10 text-white xl:p-12">
+        {wide && <DeployzySystem className="absolute inset-0 -z-10" />}
+        <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-40 bg-gradient-to-b from-[#0b0c10] to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-64 bg-gradient-to-t from-[#0b0c10] via-[#0b0c10]/85 to-transparent" />
 
         <Link href="/" className="flex w-fit items-center gap-2.5 text-[17px] font-semibold tracking-[-0.02em]">
-          <img src="/logo-mark.png" alt="" className="h-9 w-9 rounded-lg" />
-          Deployzy
+          <img src="/logo-mark.png" alt="" className="h-9 w-9 rounded-lg" /> Deployzy
         </Link>
 
         <div className="max-w-md">
-          <h2 className="rise text-[clamp(2.4rem,3.6vw,3.4rem)] font-semibold leading-[0.98] tracking-[-0.045em]">
+          <p className="rise eyebrow mb-3 text-brand">The Deployzy System</p>
+          <h2 className="rise text-[clamp(2.2rem,3.4vw,3.1rem)] font-semibold leading-[0.98] tracking-[-0.045em]">
             Push code.
             <br />
             It&rsquo;s <span className="accent-serif text-launch pr-1">live.</span>
           </h2>
-          <ul className="mt-7 space-y-3">
-            {POINTS.map((p, i) => (
-              <li
-                key={p.text}
-                className="rise flex items-center gap-3 text-[14.5px] text-white/70"
-                style={{ animationDelay: `${0.12 + i * 0.06}s` }}
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04]">
-                  <p.icon className="h-4 w-4 text-brand" />
-                </span>
-                {p.text}
-              </li>
-            ))}
-          </ul>
-          <div className="rise mt-9" style={{ animationDelay: "0.3s" }}>
-            <TerminalReplay />
-          </div>
+          <p className="rise mt-4 max-w-sm text-[14.5px] leading-relaxed text-white/60" style={{ animationDelay: "0.1s" }}>
+            Deploy from GitHub, a Dockerfile or a folder — tunnels and managed databases wired in.
+          </p>
+          <p className="rise mt-7 flex items-center gap-2 text-[12.5px] text-white/45" style={{ animationDelay: "0.2s" }}>
+            <ShieldCheck className="h-3.5 w-3.5" /> Free tier, no credit card. Open-source CLI.
+          </p>
         </div>
-
-        <p className="flex items-center gap-2 text-[12.5px] text-white/45">
-          <ShieldCheck className="h-3.5 w-3.5" /> Free tier, no credit card. Open-source CLI.
-        </p>
       </div>
     </div>
   );
