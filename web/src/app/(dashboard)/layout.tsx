@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
+import { SWRConfig } from "swr";
 import { BookOpenTextIcon, CaretDownIcon, DatabaseIcon, GlobeHemisphereWestIcon, IconContext, ListIcon, MagnifyingGlassIcon, PlusIcon, RocketLaunchIcon, SparkleIcon, SquaresFourIcon } from "@phosphor-icons/react";
 import { UpgradeDialogHost } from "@/components/upgrade-dialog";
 import { AuthGuard } from "@/components/dashboard/auth-guard";
@@ -15,6 +16,7 @@ import { CommandMenu, openCommandMenu } from "@/components/dashboard/command-men
 import { MobileDrawer, MobileTabBar, showsTabBar } from "@/components/dashboard/mobile-nav";
 import { pageTitle } from "@/components/dashboard/nav-config";
 import { initials, useModKey, useSession } from "@/lib/use-me";
+import { swrConfig } from "@/lib/swr";
 import { OnboardingProvider } from "@/lib/onboarding";
 import { ProductTour } from "@/components/onboarding/product-tour";
 import { SetupChecklist } from "@/components/onboarding/setup-checklist";
@@ -170,6 +172,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <AuthGuard>
+      <SWRConfig value={swrConfig}>
       <IconContext.Provider value={ICONS}>
       <OnboardingProvider>
       <div className="flex h-[100dvh] overflow-hidden bg-background">
@@ -197,6 +200,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </div>
       </OnboardingProvider>
       </IconContext.Provider>
+      </SWRConfig>
     </AuthGuard>
   );
 }

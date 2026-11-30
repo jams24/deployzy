@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRightIcon, ArrowSquareOutIcon, CaretRightIcon, DatabaseIcon, GitBranchIcon, GlobeHemisphereWestIcon, GlobeSimpleIcon, LightningIcon, PlugsConnectedIcon, RocketLaunchIcon } from "@phosphor-icons/react";
 import { AnimatedCounter } from "@/components/marketing/animated-counter";
 import { EmptyState, StackIcon, StatusPill, statusTone, type Tone } from "@/components/dashboard/kit";
-import { API, headers } from "@/components/project/project-shared";
 import type { UsageResponse } from "@/components/billing/types";
+import { useApi } from "@/lib/swr";
 import { cn } from "@/lib/utils";
 
 // Overview: the dashboard landing. A framed "at a glance" row (fleet health and
@@ -50,32 +50,21 @@ function greeting() {
 }
 
 export default function OverviewPage() {
-  const [user, setUser] = useState<Me | null>(null);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [tunnels, setTunnels] = useState<Tunnel[]>([]);
-  const [domains, setDomains] = useState<Domain[]>([]);
-  const [dbs, setDbs] = useState<DbRow[]>([]);
-  const [usage, setUsage] = useState<UsageResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Cached + shared via SWR: revisiting Overview paints instantly from cache,
+  // then revalidates in the background. `?? []` keeps a failed call from
+  // blanking the page, matching the old per-endpoint fallbacks.
+  const { data: user } = useApi<Me>("/api/v1/users/me");
+  const { data: projectsData, isLoading: loading } = useApi<Project[]>("/api/v1/projects");
+  const { data: tunnelsData } = useApi<Tunnel[]>("/api/v1/tunnels");
+  const { data: domainsData } = useApi<Domain[]>("/api/v1/domains");
+  const { data: dbsData } = useApi<DbRow[]>("/api/v1/databases");
+  // Same source as Billing, so the meters agree (and admins show as unlimited).
+  const { data: usage } = useApi<UsageResponse>("/api/v1/users/me/limits");
+  const projects = Array.isArray(projectsData) ? projectsData : [];
+  const tunnels = Array.isArray(tunnelsData) ? tunnelsData : [];
+  const domains = Array.isArray(domainsData) ? domainsData : [];
+  const dbs = Array.isArray(dbsData) ? dbsData : [];
   const [filter, setFilter] = useState<Filter>("all");
-
-  useEffect(() => {
-    const get = (path: string, fallback: unknown) =>
-      fetch(`${API}${path}`, { headers: headers() })
-        .then((r) => (r.ok ? r.json() : fallback))
-        .catch(() => fallback);
-    Promise.all([get("/api/v1/users/me", null), get("/api/v1/projects", []), get("/api/v1/tunnels", []), get("/api/v1/domains", []), get("/api/v1/databases", [])])
-      .then(([u, p, t, d, db]) => {
-        setUser(u as Me | null);
-        setProjects(Array.isArray(p) ? p : []);
-        setTunnels(Array.isArray(t) ? t : []);
-        setDomains(Array.isArray(d) ? d : []);
-        setDbs(Array.isArray(db) ? db : []);
-      })
-      .finally(() => setLoading(false));
-    // Same source as Billing, so the meters agree (and admins show as unlimited).
-    get("/api/v1/users/me/limits", null).then((u) => setUsage(u as UsageResponse | null));
-  }, []);
 
   const byTone = useMemo(() => {
     const c: Record<Tone, number> = { ok: 0, busy: 0, bad: 0, idle: 0, new: 0 };
