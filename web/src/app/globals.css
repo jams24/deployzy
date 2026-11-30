@@ -185,13 +185,13 @@
   letter-spacing: -0.01em;
 }
 
-/* Dashboard eyebrows: quiet sans labels, not the marketing mono caps. */
+/* Dashboard eyebrows: Greptile-style mono caps (table heads + section labels). */
 .dz-app .eyebrow {
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  font-size: 0.75rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.6875rem;
   font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 /* Prevent horizontal scroll WITHOUT breaking position:sticky.

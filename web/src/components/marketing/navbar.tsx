@@ -105,7 +105,7 @@ export function Navbar() {
                 type="button"
                 aria-expanded={product}
                 onClick={() => setProduct((v) => !v)}
-                className="flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[14px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="flex items-center gap-1 rounded-full px-3.5 py-1.5 font-mono text-[12px] uppercase tracking-[0.08em] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 Product
                 <ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-200", product && "rotate-180")} />
@@ -151,7 +151,7 @@ export function Navbar() {
                   href={l.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="rounded-full px-3.5 py-1.5 text-[14px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  className="rounded-full px-3.5 py-1.5 font-mono text-[12px] uppercase tracking-[0.08em] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                   {l.label}
                 </a>
@@ -161,7 +161,7 @@ export function Navbar() {
                   href={l.href}
                   onClick={(e) => onAnchor(l.href, e, path)}
                   className={cn(
-                    "rounded-full px-3.5 py-1.5 text-[14px] transition-colors hover:bg-muted hover:text-foreground",
+                    "rounded-full px-3.5 py-1.5 font-mono text-[12px] uppercase tracking-[0.08em] transition-colors hover:bg-muted hover:text-foreground",
                     path.startsWith(l.href) && l.href !== "/#pricing" ? "text-foreground" : "text-muted-foreground",
                   )}
                 >
