@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useInView, useReducedMotion } from "framer-motion";
-import { Check, Globe2, Loader2, Lock, Plus, Server } from "lucide-react";
+import { Activity, Check, Database, Globe2, Link2, Loader2, Lock, Plus, Rocket, Server, Share2 } from "lucide-react";
 import { STACK_LOGOS } from "@/lib/stack-logos";
 import { cn } from "@/lib/utils";
 
@@ -26,31 +26,31 @@ function useTicker(ref: React.RefObject<HTMLElement | null>, ms: number, tick: (
 
 function Card({
   className,
+  icon: Icon,
   eyebrow,
   title,
   body,
   children,
 }: {
   className?: string;
+  icon: React.ComponentType<{ className?: string }>;
   eyebrow: string;
   title: string;
   body: string;
   children: React.ReactNode;
 }) {
   return (
-    <div
-      onPointerMove={(e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
-        e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
-      }}
-      className={cn("panel spotlight reveal-up flex flex-col overflow-hidden", className)}
-    >
+    <div className={cn("reveal-up group flex flex-col overflow-hidden rounded-[14px] border border-dashed border-foreground/20 bg-card transition-colors hover:border-foreground/40", className)}>
       <div className="relative flex-1 p-3 sm:p-4">{children}</div>
-      <div className="px-5 pb-5 pt-1 sm:px-6 sm:pb-6">
-        <p className="eyebrow">{eyebrow}</p>
-        <h3 className="mt-2 text-[19px] font-semibold tracking-[-0.02em]">{title}</h3>
-        <p className="mt-1.5 text-[14.5px] leading-relaxed text-muted-foreground">{body}</p>
+      <div className="border-t border-dashed border-foreground/15 px-5 pb-5 pt-4 sm:px-6">
+        <div className="flex items-center gap-2">
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground/[0.05] text-foreground/70 transition-colors group-hover:text-[var(--dz-green-strong)] dark:group-hover:text-brand">
+            <Icon className="h-3.5 w-3.5" />
+          </span>
+          <p className="eyebrow">{eyebrow}</p>
+        </div>
+        <h3 className="mt-2.5 text-[18px] font-semibold tracking-[-0.02em]">{title}</h3>
+        <p className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground">{body}</p>
       </div>
     </div>
   );
@@ -417,6 +417,7 @@ export function Bento() {
   return (
     <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
       <Card
+        icon={Rocket}
         className="md:col-span-2 lg:row-span-2"
         eyebrow="Deploys"
         title="Push to deploy"
@@ -426,27 +427,27 @@ export function Bento() {
           <DeployDemo />
         </div>
       </Card>
-      <Card eyebrow="Tunnels" title="Localhost, public in a second" body="Share a local port on a real URL. Inspect and replay every request.">
+      <Card icon={Share2} eyebrow="Tunnels" title="Localhost, public in a second" body="Share a local port on a real URL. Inspect and replay every request.">
         <div className="h-[184px]">
           <TunnelDemo />
         </div>
       </Card>
-      <Card eyebrow="Databases" title="Postgres, Redis, Mongo, MySQL" body="One click for a managed database, with a connection string ready to paste into your app.">
+      <Card icon={Database} eyebrow="Databases" title="Postgres, Redis, Mongo, MySQL" body="One click for a managed database, with a connection string ready to paste into your app.">
         <div className="h-[184px]">
           <DatabaseDemo />
         </div>
       </Card>
-      <Card eyebrow="Domains" title="Your domain, HTTPS included" body="Point a CNAME and we issue and renew the certificate.">
+      <Card icon={Link2} eyebrow="Domains" title="Your domain, HTTPS included" body="Point a CNAME and we issue and renew the certificate.">
         <div className="h-[150px]">
           <DomainDemo />
         </div>
       </Card>
-      <Card eyebrow="Observability" title="Metrics and logs built in" body="CPU, memory, requests and live logs per app. No extra tools.">
+      <Card icon={Activity} eyebrow="Observability" title="Metrics and logs built in" body="CPU, memory, requests and live logs per app. No extra tools.">
         <div className="h-[150px]">
           <MetricsDemo />
         </div>
       </Card>
-      <Card eyebrow="Bring your own server" title="Run it on your VPS" body="Attach any Ubuntu or Debian server. We install Docker and handle builds, routing and TLS.">
+      <Card icon={Server} eyebrow="Bring your own server" title="Run it on your VPS" body="Attach any Ubuntu or Debian server. We install Docker and handle builds, routing and TLS.">
         <div className="h-[150px]">
           <ByocDemo />
         </div>
