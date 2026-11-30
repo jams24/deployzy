@@ -231,9 +231,9 @@ export default function InspectorPage() {
       />
 
       {tunnels === null ? (
-        <div className="h-[420px] animate-pulse rounded-[18px] bg-muted/50" />
+        <div className="h-[420px] animate-pulse rounded-[16px] bg-muted/50" />
       ) : tunnels.length === 0 ? (
-        <div className="ov-rise flex flex-col items-center rounded-[18px] border border-dashed border-border px-6 py-14 text-center">
+        <div className="ov-rise flex flex-col items-center rounded-[16px] border border-dashed border-border px-6 py-14 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl surface"><PlugsConnectedIcon className="h-5 w-5 text-brand" /></div>
           <h3 className="mt-4 font-semibold">No HTTP tunnels running</h3>
           <p className="mt-1 max-w-sm text-sm text-muted-foreground">Start one and its requests stream in here. Inspection is on by default.</p>
@@ -289,7 +289,7 @@ export default function InspectorPage() {
           </div>
 
           {/* List + detail */}
-          <div className="grid overflow-hidden rounded-[18px] surface lg:h-[620px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          <div className="grid overflow-hidden rounded-[16px] surface lg:h-[620px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
             <div className="flex min-h-0 flex-col border-border/60 lg:border-r">
               <div className="flex items-center justify-between border-b border-border/60 px-4 py-2 text-[11px] text-muted-foreground">
                 <span><span className="font-medium tabular-nums text-foreground">{shown.length}</span> of {reqs.length} requests</span>

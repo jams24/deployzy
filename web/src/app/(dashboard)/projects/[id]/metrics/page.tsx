@@ -41,7 +41,7 @@ function ChartCard({ title, value, sub, legend, children }: {
   title: string; value: string; sub?: string; legend?: ReactNode; children: ReactNode;
 }) {
   return (
-    <section className="surface overflow-hidden rounded-[18px]">
+    <section className="surface overflow-hidden rounded-[16px]">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 px-3.5 pt-3.5 sm:px-4 sm:pt-4">
         <div className="min-w-0">
           <p className="text-[14px] font-semibold tracking-[-0.01em]">{title}</p>
@@ -147,7 +147,7 @@ export default function ProjectMetricsPage() {
       </div>
 
       {/* Stat strip */}
-      <section className="surface overflow-hidden rounded-[18px]">
+      <section className="surface overflow-hidden rounded-[16px]">
         <div className="grid grid-cols-2 gap-px bg-[var(--dz-hairline)] lg:grid-cols-4">
           <StatCell icon={CpuIcon} label="CPU" value={latest ? pct(latest.cpu_pct) : "—"} unit={latest ? `% · peak ${pct(peakCpu)}%` : undefined}>
             <Sparkline values={samples.map((s) => s.cpu_pct)} />
@@ -247,7 +247,7 @@ export default function ProjectMetricsPage() {
         </ChartCard>
 
         {/* Bandwidth this month */}
-        <section className="surface flex flex-col rounded-[18px] p-3.5 sm:p-4">
+        <section className="surface flex flex-col rounded-[16px] p-3.5 sm:p-4">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-[14px] font-semibold tracking-[-0.01em]">Bandwidth</p>

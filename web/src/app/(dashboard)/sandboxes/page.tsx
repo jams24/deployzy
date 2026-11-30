@@ -235,7 +235,7 @@ export default function SandboxesPage() {
       {/* Create modal */}
       {showCreate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onMouseDown={() => setShowCreate(false)}>
-          <div className="w-full max-w-md rounded-[18px] border border-[var(--dz-hairline)] bg-card p-5 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-md rounded-[16px] border border-[var(--dz-hairline)] bg-card p-5 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-[16px] font-semibold">New sandbox</h2>
               <button onClick={() => setShowCreate(false)} className="text-muted-foreground hover:text-foreground"><XIcon className="h-4 w-4" /></button>
@@ -267,7 +267,7 @@ export default function SandboxesPage() {
       {/* Delete confirm */}
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onMouseDown={() => setDeleteTarget(null)}>
-          <div className="w-full max-w-sm rounded-[18px] border border-[var(--dz-hairline)] bg-card p-5 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-[16px] border border-[var(--dz-hairline)] bg-card p-5 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
             <h2 className="mb-1 text-[16px] font-semibold">Delete sandbox</h2>
             <p className="mb-4 text-[13px] text-muted-foreground">
               Permanently remove <span className="font-medium text-foreground">{deleteTarget.name}</span>

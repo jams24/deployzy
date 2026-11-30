@@ -361,7 +361,7 @@ export default function AgentPage() {
           {chat.map((m, i) => (
             <div key={i} className={m.role === "user" ? "flex justify-end" : ""}>
               {m.role === "user" ? (
-                <div className="max-w-[85%] rounded-[18px] rounded-br-md bg-foreground/[0.06] px-4 py-2.5 text-sm">{m.text}</div>
+                <div className="max-w-[85%] rounded-[16px] rounded-br-md bg-foreground/[0.06] px-4 py-2.5 text-sm">{m.text}</div>
               ) : (
                 <div className="space-y-2">
                   {/* live tool steps */}

@@ -118,7 +118,7 @@ export default function ProjectOverviewPage() {
       <InfraOverview p={p} db={db} />
 
       {/* Slim stat strip — one tidy row */}
-      <section className="surface overflow-hidden rounded-[18px]">
+      <section className="surface overflow-hidden rounded-[16px]">
         <div className="grid grid-cols-2 gap-px bg-[var(--dz-hairline)] sm:grid-cols-4">
           <SlimStat
             icon={EyeIcon}
@@ -156,7 +156,7 @@ export default function ProjectOverviewPage() {
 
       {/* Traffic + usage */}
       <div className="grid gap-4 sm:gap-5 lg:grid-cols-3">
-        <section className="surface overflow-hidden rounded-[18px] lg:col-span-2">
+        <section className="surface overflow-hidden rounded-[16px] lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-4 sm:px-5 sm:pt-5">
             <div className="min-w-0">
               <p className="text-[14px] font-semibold tracking-[-0.01em]">Traffic</p>
@@ -208,7 +208,7 @@ export default function ProjectOverviewPage() {
         </section>
 
         {/* This month */}
-        <section className="surface flex flex-col rounded-[18px] p-3.5 sm:p-4">
+        <section className="surface flex flex-col rounded-[16px] p-3.5 sm:p-4">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[14px] font-semibold tracking-[-0.01em]">This month</p>
             <Link href="/billing" className="inline-flex items-center gap-1 text-[13px] font-medium text-foreground/80 transition-colors hover:text-foreground">
@@ -270,7 +270,7 @@ export default function ProjectOverviewPage() {
       </div>
 
       {/* Deployment */}
-      <section className="surface overflow-hidden rounded-[18px]">
+      <section className="surface overflow-hidden rounded-[16px]">
         <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
           {/* What's live */}
           <div className="flex flex-col p-3.5 sm:p-4 lg:border-r lg:border-[var(--dz-hairline)]">

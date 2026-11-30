@@ -145,7 +145,7 @@ export default function ProjectLogsPage() {
 
       {/* Live container output */}
       {mode === "live" && (
-        <section className="dark overflow-hidden rounded-[18px] border border-white/[0.08] bg-[#0b0c10] text-white">
+        <section className="dark overflow-hidden rounded-[16px] border border-white/[0.08] bg-[#0b0c10] text-white">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-white/[0.07] px-4 py-3 sm:px-5">
             <p className="flex items-center gap-2.5 text-[14px] font-medium">
               <ConsoleDots />

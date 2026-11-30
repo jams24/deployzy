@@ -426,7 +426,7 @@ export default function ServicesPage() {
             </div>
           );
         })()}
-        <div className="surface divide-y divide-[var(--dz-hairline)] overflow-hidden rounded-[18px]">
+        <div className="surface divide-y divide-[var(--dz-hairline)] overflow-hidden rounded-[16px]">
           {rows.filter((r) => (dbType === "all" || r.type === dbType) &&
             (!dbSearch.trim() || [r.name, r.db_name, r.project_name ?? "", r.host].some((v) => v.toLowerCase().includes(dbSearch.trim().toLowerCase())))).map((s) => {
             const isProj = s.kind === "project" && !!s.project_id;

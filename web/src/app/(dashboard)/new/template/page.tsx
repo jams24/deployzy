@@ -125,7 +125,7 @@ export default function TemplatesPage() {
           </div>
         </div>
 
-        <div className="surface mt-6 space-y-5 rounded-[18px] p-5">
+        <div className="surface mt-6 space-y-5 rounded-[16px] p-5">
           <div className="space-y-1.5">
             <label htmlFor="tpl-name" className="text-[13px] font-medium">Project name</label>
             <Input id="tpl-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={picked.slug} className="h-9 text-sm" />

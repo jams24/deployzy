@@ -51,7 +51,7 @@ function TunnelCard({ t, i }: { t: Item; i: number }) {
   const p = PROTO[t.protocol] ?? { icon: PlugsConnectedIcon, tone: "bg-muted text-muted-foreground border-border", label: t.protocol.toUpperCase() };
   const host = t.url.replace(/^[a-z]+:\/\//, "");
   return (
-    <div className="ov-rise group relative overflow-hidden rounded-[18px] surface p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-foreground/15 hover:shadow-lg hover:shadow-black/[0.04]"
+    <div className="ov-rise group relative overflow-hidden rounded-[16px] surface p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-foreground/15 hover:shadow-lg hover:shadow-black/[0.04]"
       style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -99,7 +99,7 @@ function StartTunnel() {
     { cmd: "deployzy tcp 5432", hint: "Expose a TCP port (databases, SSH…)" },
   ];
   return (
-    <div className="ov-rise relative overflow-hidden rounded-[18px] border border-dashed border-border px-5 py-8 sm:px-8">
+    <div className="ov-rise relative overflow-hidden rounded-[16px] border border-dashed border-border px-5 py-8 sm:px-8">
       <div aria-hidden className="pointer-events-none absolute -top-20 left-1/2 h-40 w-[380px] -translate-x-1/2 rounded-full bg-brand/[0.08] blur-[80px]" />
       <div className="relative flex flex-col items-center text-center">
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl surface"><PlugsConnectedIcon className="h-5 w-5 text-brand" /></div>
@@ -159,7 +159,7 @@ export default function TunnelsPage() {
 
       {items === null ? (
         <div className="grid gap-3 @2xl:grid-cols-2">
-          {Array.from({ length: 2 }).map((_, i) => <div key={i} className="h-[168px] animate-pulse rounded-[18px] bg-muted/50" />)}
+          {Array.from({ length: 2 }).map((_, i) => <div key={i} className="h-[168px] animate-pulse rounded-[16px] bg-muted/50" />)}
         </div>
       ) : (
         <>
@@ -185,11 +185,11 @@ export default function TunnelsPage() {
               <Link href="/projects" className="text-xs font-medium text-muted-foreground hover:text-foreground">All projects →</Link>
             </div>
             {apps.length === 0 ? (
-              <div className="rounded-[18px] border border-dashed border-border px-6 py-8 text-center text-sm text-muted-foreground">
+              <div className="rounded-[16px] border border-dashed border-border px-6 py-8 text-center text-sm text-muted-foreground">
                 No running apps. <Link href="/new" className="font-medium text-foreground hover:underline">Deploy one</Link>
               </div>
             ) : (
-              <div className="overflow-hidden rounded-[18px] surface">
+              <div className="overflow-hidden rounded-[16px] surface">
                 <div className="divide-y divide-border/50">
                   {apps.map((a, i) => {
                     const asleep = a.status === "sleeping";

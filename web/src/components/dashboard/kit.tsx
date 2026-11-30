@@ -32,10 +32,10 @@ export function PageHeader({
         {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <H className={cn(
           "font-semibold",
-          level === 1 ? "text-[22px] leading-[1.2] tracking-[-0.022em] sm:text-[24px]" : "text-[17px] leading-snug tracking-[-0.015em]",
+          level === 1 ? "text-[19px] leading-[1.2] tracking-[-0.02em] sm:text-[21px]" : "text-[15px] leading-snug tracking-[-0.015em]",
           eyebrow && "mt-1",
         )}>{title}</H>
-        {description && <p className={cn("max-w-2xl leading-relaxed text-muted-foreground", level === 1 ? "mt-1 text-[13.5px]" : "mt-0.5 text-[13px]")}>{description}</p>}
+        {description && <p className={cn("max-w-2xl leading-relaxed text-muted-foreground", level === 1 ? "mt-1 text-[12.5px]" : "mt-0.5 text-[12.5px]")}>{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -44,10 +44,10 @@ export function PageHeader({
 
 export function PanelHeader({ title, count, action, className }: { title: React.ReactNode; count?: number; action?: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("flex items-center justify-between gap-3 border-b border-[var(--dz-hairline)] px-4 py-3 sm:px-5", className)}>
-      <p className="flex items-center gap-2 text-[14.5px] font-semibold tracking-tight">
+    <div className={cn("flex items-center justify-between gap-3 border-b border-[var(--dz-hairline)] px-4 py-2.5 sm:px-5", className)}>
+      <p className="flex items-center gap-2 text-[13.5px] font-semibold tracking-tight">
         {title}
-        {count !== undefined && <span className="figure rounded-full bg-foreground/[0.06] px-2 py-px text-[12px] font-medium text-muted-foreground">{count}</span>}
+        {count !== undefined && <span className="figure rounded-full bg-foreground/[0.06] px-2 py-px text-[11.5px] font-medium text-muted-foreground">{count}</span>}
       </p>
       {action}
     </div>
@@ -68,11 +68,11 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col items-center gap-3.5 rounded-[18px] border border-dashed border-[var(--dz-hairline)] px-6 py-14 text-center", className)}>
+    <div className={cn("flex flex-col items-center gap-3.5 rounded-[16px] border border-dashed border-[var(--dz-hairline)] px-6 py-12 text-center", className)}>
       <IconTile icon={Icon} size="lg" tone="brand" />
       <div>
-        <p className="text-[15px] font-semibold tracking-[-0.01em]">{title}</p>
-        {description && <p className="mx-auto mt-1 max-w-sm text-[13px] leading-relaxed text-muted-foreground">{description}</p>}
+        <p className="text-[14px] font-semibold tracking-[-0.01em]">{title}</p>
+        {description && <p className="mx-auto mt-1 max-w-sm text-[12.5px] leading-relaxed text-muted-foreground">{description}</p>}
       </div>
       {action && <div className="mt-1">{action}</div>}
     </div>

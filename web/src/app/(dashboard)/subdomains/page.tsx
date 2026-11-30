@@ -116,7 +116,7 @@ export default function SubdomainsPage() {
 
       <div className="grid gap-4 @4xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         {/* Reserve */}
-        <form onSubmit={reserve} className="ov-rise rounded-[18px] surface p-4 sm:p-5">
+        <form onSubmit={reserve} className="ov-rise rounded-[16px] surface p-4 sm:p-5">
           <p className="text-sm font-semibold">Reserve a subdomain</p>
           <div className={`mt-3 flex items-center overflow-hidden rounded-xl border bg-background shadow-sm transition-all focus-within:ring-4 ${
             check && !check.available ? "border-red-500/50 focus-within:ring-red-500/10" : check?.available ? "border-emerald-500/50 focus-within:ring-emerald-500/10" : "border-input focus-within:border-foreground/30 focus-within:ring-emerald-500/10"}`}>
@@ -141,7 +141,7 @@ export default function SubdomainsPage() {
         </form>
 
         {/* Usage */}
-        <div className="ov-rise rounded-[18px] surface p-4 sm:p-5" style={{ animationDelay: "60ms" }}>
+        <div className="ov-rise rounded-[16px] surface p-4 sm:p-5" style={{ animationDelay: "60ms" }}>
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-semibold">Usage</p>
             <span className="rounded-full border border-border/60 px-2 py-0.5 text-[10px] font-medium capitalize">{data?.plan ?? "…"} plan</span>
@@ -164,7 +164,7 @@ export default function SubdomainsPage() {
       </div>
 
       {/* List */}
-      <div className="ov-rise rounded-[18px] surface" style={{ animationDelay: "120ms" }}>
+      <div className="ov-rise rounded-[16px] surface" style={{ animationDelay: "120ms" }}>
         <div className="flex flex-wrap items-center gap-2 border-b border-border/60 p-3 sm:px-4">
           <p className="mr-auto text-sm font-semibold">Your subdomains <span className="font-normal text-muted-foreground">({data?.count ?? 0})</span></p>
           <div className="flex rounded-lg border border-[var(--dz-hairline)] p-0.5">
@@ -232,7 +232,7 @@ export default function SubdomainsPage() {
         )}
       </div>
 
-      <div className="ov-rise flex items-start gap-3 rounded-[18px] border border-border/60 bg-muted/20 p-4 text-xs text-muted-foreground" style={{ animationDelay: "200ms" }}>
+      <div className="ov-rise flex items-start gap-3 rounded-[16px] border border-border/60 bg-muted/20 p-4 text-xs text-muted-foreground" style={{ animationDelay: "200ms" }}>
         <TerminalWindowIcon className="mt-0.5 h-4 w-4 shrink-0" />
         <p>Start a tunnel on a reserved name with <span className="font-mono text-foreground">deployzy http 3000 --subdomain NAME</span>. Use the copy button on an idle row to grab the exact command.</p>
       </div>

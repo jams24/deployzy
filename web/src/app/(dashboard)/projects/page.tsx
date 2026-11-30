@@ -332,7 +332,7 @@ function ProjectsContent() {
 
       {/* Repo picker modal */}
       {showRepoPicker && (
-        <Card className="mt-6 rounded-[18px]">
+        <Card className="mt-6 rounded-[16px]">
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle className="text-[15px] font-semibold tracking-[-0.01em]">Import a repository</CardTitle>
@@ -377,7 +377,7 @@ function ProjectsContent() {
 
       {/* Import customization modal */}
       {importRepo && (
-        <Card className="mt-6 rounded-[18px]">
+        <Card className="mt-6 rounded-[16px]">
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle className="text-[15px] font-semibold tracking-[-0.01em]">Configure project</CardTitle>
@@ -616,7 +616,7 @@ function ProjectsContent() {
           })()}
           <div className={viewMode === "grid"
             ? "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
-            : "surface divide-y divide-[var(--dz-hairline)] overflow-hidden rounded-[18px]"}>
+            : "surface divide-y divide-[var(--dz-hairline)] overflow-hidden rounded-[16px]"}>
             {projects.filter((p) => labelFilter === "" || (p.labels || []).includes(labelFilter)).map((p) => (
               <ProjectRow
                 key={p.id}
@@ -730,7 +730,7 @@ function ProjectRow({ p, grid, deploying, onDeploy, onStop }: {
         tabIndex={0}
         onClick={open}
         onKeyDown={(e) => { if (e.key === "Enter") open(); }}
-        className="surface group flex cursor-pointer flex-col rounded-[18px] p-4 transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:border-foreground/15 hover:shadow-[0_14px_36px_-22px_rgb(0_0_0/0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+        className="surface group flex cursor-pointer flex-col rounded-[16px] p-4 transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:border-foreground/15 hover:shadow-[0_14px_36px_-22px_rgb(0_0_0/0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
       >
         {reup.element}
         <div className="flex items-start gap-3">

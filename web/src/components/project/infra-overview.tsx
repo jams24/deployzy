@@ -112,7 +112,7 @@ export function InfraOverview({ p, db }: { p: Project; db?: { db_name: string } 
   ) : undefined;
 
   return (
-    <section className="surface overflow-hidden rounded-[18px]">
+    <section className="surface overflow-hidden rounded-[16px]">
       <div
         className="relative flex min-h-[248px] items-center justify-center px-4 py-8 sm:min-h-[288px] sm:px-8"
         style={{ backgroundImage: "radial-gradient(var(--dz-hairline) 1px, transparent 1px)", backgroundSize: "16px 16px" }}

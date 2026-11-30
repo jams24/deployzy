@@ -219,7 +219,7 @@ export default function TeamPage() {
       {teams === null ? (
         <div className="mt-6 space-y-4" aria-busy>
           <div className="h-10 w-72 animate-pulse rounded-full bg-foreground/[0.05]" />
-          <div className="h-40 animate-pulse rounded-[18px] bg-foreground/[0.05]" />
+          <div className="h-40 animate-pulse rounded-[16px] bg-foreground/[0.05]" />
         </div>
       ) : teams.length === 0 ? (
         <EmptyState
@@ -260,7 +260,7 @@ export default function TeamPage() {
           {detail && (
             <div className="mt-5 space-y-4 sm:space-y-5">
               {/* Team summary */}
-              <section className="surface overflow-hidden rounded-[18px]">
+              <section className="surface overflow-hidden rounded-[16px]">
                 <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
                   <div className="flex min-w-0 flex-1 items-center gap-3.5">
                     <TeamMark name={detail.team.name} size="lg" />

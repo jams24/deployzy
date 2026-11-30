@@ -48,7 +48,7 @@ function TopList({ label, icon: Icon, field, mono, rows, loaded }: {
   const total = rows.reduce((a, r) => a + r.count, 0);
   const shown = all ? rows : rows.slice(0, 6);
   return (
-    <section className="surface flex flex-col rounded-[18px] p-4 sm:p-5">
+    <section className="surface flex flex-col rounded-[16px] p-4 sm:p-5">
       <p className="flex items-center gap-2 text-[14px] font-semibold tracking-[-0.01em]"><Icon className="h-4 w-4 text-muted-foreground" /> {label}</p>
       {rows.length === 0 ? (
         <p className="mt-3 flex flex-1 items-center justify-center rounded-[14px] border border-dashed border-[var(--dz-hairline)] px-4 py-6 text-center text-[13px] text-muted-foreground">
@@ -154,7 +154,7 @@ export default function ProjectAnalyticsPage() {
       </div>
 
       {/* Stat strip */}
-      <section className="surface overflow-hidden rounded-[18px]">
+      <section className="surface overflow-hidden rounded-[16px]">
         <div className="grid grid-cols-2 gap-px bg-[var(--dz-hairline)] lg:grid-cols-4">
           <StatCell icon={EyeIcon} label="Unique visitors" value={fmtNum(vis)}>
             <Sparkline values={ts.map((t) => t.visitors)} />
@@ -172,7 +172,7 @@ export default function ProjectAnalyticsPage() {
       </section>
 
       {/* Traffic */}
-      <section className="surface overflow-hidden rounded-[18px]">
+      <section className="surface overflow-hidden rounded-[16px]">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-4 sm:px-5 sm:pt-5">
           <div className="min-w-0">
             <p className="text-[14px] font-semibold tracking-[-0.01em]">Traffic</p>
@@ -222,7 +222,7 @@ export default function ProjectAnalyticsPage() {
 
       {/* Top lists — one quiet note instead of six empty cards before the first visit */}
       {loaded && TOP_FIELDS.every((f) => !(top[f.field] || []).length) ? (
-        <p className="rounded-[18px] border border-dashed border-[var(--dz-hairline)] px-4 py-5 text-center text-[13.5px] text-muted-foreground">
+        <p className="rounded-[16px] border border-dashed border-[var(--dz-hairline)] px-4 py-5 text-center text-[13.5px] text-muted-foreground">
           Top pages, referrers, countries, browsers and devices appear here after the first visits.
         </p>
       ) : (
@@ -234,7 +234,7 @@ export default function ProjectAnalyticsPage() {
       )}
 
       {/* Privacy + snippet */}
-      <section className="surface rounded-[18px]">
+      <section className="surface rounded-[16px]">
         <details className="group">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 sm:px-5 [&::-webkit-details-marker]:hidden">
             <span className="min-w-0">
