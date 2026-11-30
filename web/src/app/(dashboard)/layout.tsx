@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { BookOpenTextIcon, IconContext, ListIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { BookOpenTextIcon, IconContext, ListIcon, MagnifyingGlassIcon, PlusIcon } from "@phosphor-icons/react";
 import { UpgradeDialogHost } from "@/components/upgrade-dialog";
 import { AuthGuard } from "@/components/dashboard/auth-guard";
 import { AnnouncementBanner } from "@/components/dashboard/announcement-banner";
 import { NotificationBell } from "@/components/dashboard/notification-bell";
 import { Sidebar } from "@/components/dashboard/sidebar";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { CommandMenu, openCommandMenu } from "@/components/dashboard/command-menu";
 import { MobileDrawer, MobileTabBar, showsTabBar } from "@/components/dashboard/mobile-nav";
 import { pageTitle } from "@/components/dashboard/nav-config";
@@ -54,7 +55,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
         <kbd className="rounded-md border px-1.5 font-mono text-[11px]">{mod}K</kbd>
       </button>
 
-      <div className="flex items-center gap-0.5">
+      <div className="flex items-center gap-0.5 sm:gap-1">
         <button type="button" onClick={openCommandMenu} aria-label="Search" className={`${iconBtn} md:hidden`}>
           <MagnifyingGlassIcon className="h-[18px] w-[18px]" />
         </button>
@@ -62,12 +63,20 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
           <BookOpenTextIcon className="h-4 w-4" />
           Docs
         </a>
+
+        {/* Primary create action — always one tap from anywhere (Brimble-style) */}
+        <Link href="/new" aria-label="Create new" className="pill pill-sm pill-launch ml-0.5 gap-1.5">
+          <PlusIcon className="h-4 w-4" weight="bold" />
+          <span className="hidden sm:inline">New</span>
+        </Link>
+
         <NotificationBell />
+        <ThemeToggle />
         <Link
           href="/settings"
           title={me?.email}
           aria-label="Account settings"
-          className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-foreground text-[11.5px] font-bold text-background ring-1 ring-border transition-shadow hover:ring-2 hover:ring-brand/50"
+          className="ml-0.5 flex h-8 w-8 items-center justify-center rounded-full bg-foreground text-[11.5px] font-bold text-background ring-1 ring-border transition-shadow hover:ring-2 hover:ring-brand/50"
         >
           {initials(me?.name || me?.email || "")}
         </Link>

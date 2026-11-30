@@ -41,7 +41,7 @@ export function DnsRecords({ records, zone, className }: { records: DnsRecord[];
       <div className="overflow-hidden rounded-[14px] border border-[var(--dz-hairline)]">
         <table className="w-full text-left text-[13px]">
           <thead>
-            <tr className="border-b border-[var(--dz-hairline)] text-[12px] text-muted-foreground">
+            <tr className="border-b border-[var(--dz-hairline)] font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
               <th className="w-[72px] px-3 py-2 font-medium">Type</th>
               <th className="px-3 py-2 font-medium">Name</th>
               <th className="px-3 py-2 font-medium">Value</th>
