@@ -691,7 +691,7 @@ function startDocker() {
       <div className="max-w-2xl mx-auto mt-6 flex flex-col h-[calc(100vh-150px)]">
         <BackButton />
         <div className="flex items-center gap-3 mb-3">
-          <div className="h-9 w-9 rounded-xl bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400 grid place-items-center">
+          <div className="h-9 w-9 rounded-xl bg-brand/10 text-[var(--dz-green-strong)] dark:text-brand grid place-items-center">
             <SparkleIcon className="h-4 w-4" />
           </div>
           <div>
@@ -705,7 +705,7 @@ function startDocker() {
             <button key={g.id} disabled={!g.ready || aiChat.length > 0}
               onClick={() => g.ready && setAiGenerator(g.id)}
               className={`h-7 px-3 rounded-full text-xs border transition-colors disabled:opacity-40 ${
-                aiGenerator === g.id ? "bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-300 border-fuchsia-500/40"
+                aiGenerator === g.id ? "bg-brand/10 text-[var(--dz-green-strong)] dark:text-brand border-brand/40"
                 : "border-border/60 text-muted-foreground hover:bg-accent/40"}`}>
               {g.label}
             </button>
@@ -739,7 +739,7 @@ function startDocker() {
           {aiChat.map((m, i) => (
             <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap ${
-                m.role === "user" ? "bg-fuchsia-500/20 text-foreground" : "bg-muted/60 text-foreground"}`}>
+                m.role === "user" ? "bg-brand/15 text-foreground" : "bg-muted/60 text-foreground"}`}>
                 {m.text}
               </div>
             </div>
@@ -770,7 +770,7 @@ function startDocker() {
           )}
 
           {aiSetup && (
-            <Card className="border-fuchsia-500/40">
+            <Card className="border-brand/40">
               <CardContent className="p-4 space-y-3">
                 {aiSetup.vars.map((v) => (
                   <div key={v.key}>
@@ -822,7 +822,7 @@ function startDocker() {
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); runAIBuild(); } }}
             rows={1} maxLength={1500} disabled={aiBusy || aiPhase === "building"}
             placeholder={aiChat.length ? "Describe a change, or build something new…" : "Describe what you want to build…"}
-            className="flex-1 rounded-xl border border-input bg-background px-3 py-2.5 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-fuchsia-500/50 max-h-32" />
+            className="flex-1 rounded-xl border border-input bg-background px-3 py-2.5 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-brand/40 max-h-32" />
           <Button onClick={runAIBuild} disabled={!aiPrompt.trim() || aiBusy || aiPhase === "building"} className="h-11 w-11 p-0 shrink-0">
             {aiBusy || aiPhase === "building" ? <CircleNotchIcon className="h-4 w-4 animate-spin" /> : <SparkleIcon className="h-4 w-4" />}
           </Button>
@@ -851,7 +851,7 @@ function startDocker() {
           onDragLeave={() => setUploadDragging(false)}
           onDrop={onUploadDrop}
           onClick={() => uploadInputRef.current?.click()}
-          className={`cursor-pointer rounded-2xl border-2 border-dashed p-8 text-center transition-colors ${uploadDragging ? "border-teal-500 bg-teal-500/5" : "border-border/70 hover:border-foreground/30"}`}
+          className={`cursor-pointer rounded-2xl border-2 border-dashed p-8 text-center transition-colors ${uploadDragging ? "border-brand bg-brand/5" : "border-border/70 hover:border-foreground/30"}`}
         >
           <FolderOpenIcon className="h-8 w-8 mx-auto text-muted-foreground/60 mb-2" />
           {uploadStats ? (
