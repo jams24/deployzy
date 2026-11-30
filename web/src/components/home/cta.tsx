@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 
 export function ClosingCta() {
   return (
@@ -15,10 +14,10 @@ export function ClosingCta() {
           Connect GitHub, pick a repo, get a live URL. No credit card.
         </p>
         <div className="reveal-up mx-auto mt-9 flex w-full max-w-xs flex-col gap-2.5 sm:max-w-none sm:flex-row sm:justify-center">
-          <Link href="/sign-up" className="pill pill-launch group">
-            Create a free account <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+          <Link href="/sign-up" className="pill pill-launch pill-chev">
+            Create a free account
           </Link>
-          <Link href="/#pricing" className="pill border border-white/15 bg-white/[0.04] text-white hover:bg-white/10">
+          <Link href="/#pricing" className="pill pill-ink pill-chev">
             Compare plans
           </Link>
         </div>
