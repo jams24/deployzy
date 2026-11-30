@@ -21,7 +21,7 @@ const EASE = [0.16, 1, 0.3, 1] as const;
 
 const PLAN_LABEL: Record<string, string> = { free: "Free", hobby: "Hobby", pro: "Pro", team: "Team", admin: "Admin" };
 
-const rowCls = "group relative flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[14px] transition-colors duration-200 md:h-[34px] md:text-[13.5px]";
+const rowCls = "group relative flex h-8 items-center gap-2 rounded-[9px] px-2.5 text-[13.5px] transition-colors duration-200 md:h-[30px] md:text-[13px]";
 
 function NavLink({ item, active, lid, onNavigate }: { item: NavItem; active: boolean; lid: string; onNavigate?: () => void }) {
   const Icon = item.icon;
@@ -38,7 +38,7 @@ function NavLink({ item, active, lid, onNavigate }: { item: NavItem; active: boo
           <motion.span
             layoutId={lid}
             transition={{ duration: 0.4, ease: EASE }}
-            className="absolute inset-0 rounded-[10px] bg-foreground/[0.055] dark:bg-white/[0.07]"
+            className="absolute inset-0 rounded-[9px] bg-foreground/[0.055] dark:bg-white/[0.07]"
           />
           {/* Ink anchor-rail: our own "you are here" signature. */}
           <motion.span
@@ -48,12 +48,12 @@ function NavLink({ item, active, lid, onNavigate }: { item: NavItem; active: boo
           />
         </>
       ) : (
-        <span className="absolute inset-0 rounded-[10px] transition-colors duration-200 group-hover:bg-foreground/[0.035]" />
+        <span className="absolute inset-0 rounded-[9px] transition-colors duration-200 group-hover:bg-foreground/[0.035]" />
       )}
       <Icon
         weight="duotone"
         className={cn(
-          "dz-ico relative h-[18px] w-[18px] shrink-0 transition-colors duration-200",
+          "dz-ico relative h-4 w-4 shrink-0 transition-colors duration-200",
           active ? "dz-ico-on text-foreground" : "text-muted-foreground/85 group-hover:text-foreground",
         )}
       />
@@ -240,7 +240,7 @@ export function Sidebar({ onNavigate, onClose, className }: { onNavigate?: () =>
             <NavLink key={item.href} item={item} active={isActive(pathname, item.href)} lid={lid} onNavigate={onNavigate} />
           ))}
         </div>
-        <p className="eyebrow mb-1 mt-6 px-2.5">More</p>
+        <p className="eyebrow mb-1 mt-5 px-2.5">More</p>
         <div className="space-y-px">
           {NAV_MORE.map((item) => (
             <NavLink key={item.href} item={item} active={isActive(pathname, item.href)} lid={lid} onNavigate={onNavigate} />
@@ -253,7 +253,7 @@ export function Sidebar({ onNavigate, onClose, className }: { onNavigate?: () =>
       <div className="shrink-0 space-y-px border-t border-sidebar-border px-3 py-2">
         <NavLink item={SETTINGS_ITEM} active={inAccountHub(pathname)} lid={lid} onNavigate={onNavigate} />
         <a href="/docs" target="_blank" rel="noopener" onClick={onNavigate} className={cn(rowCls, "text-muted-foreground hover:text-foreground")}>
-          <span className="absolute inset-0 rounded-[10px] transition-colors duration-200 group-hover:bg-foreground/[0.035]" />
+          <span className="absolute inset-0 rounded-[9px] transition-colors duration-200 group-hover:bg-foreground/[0.035]" />
           <BookOpenTextIcon weight="duotone" className="dz-ico relative h-[18px] w-[18px] shrink-0 text-muted-foreground/85 group-hover:text-foreground" />
           <span className="relative">Docs</span>
           <ArrowUpRightIcon className="relative ml-auto h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
