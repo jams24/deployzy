@@ -65,8 +65,8 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
         </a>
 
         {/* Primary create action — always one tap from anywhere (Brimble-style) */}
-        <Link href="/new" aria-label="Create new" className="pill pill-sm pill-launch ml-0.5 gap-1.5">
-          <PlusIcon className="h-4 w-4" weight="bold" />
+        <Link href="/new" aria-label="Create new" className="pill pill-new ml-0.5">
+          <PlusIcon className="h-[17px] w-[17px]" weight="regular" />
           <span className="hidden sm:inline">New</span>
         </Link>
 
