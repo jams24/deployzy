@@ -1669,77 +1669,97 @@ export default function AdminPage() {
 
       {/* ── OVERVIEW TAB ─────────────────────────────────────────────────── */}
       {tab === "overview" && (
-        <div className="space-y-6">
+        <div className="space-y-4">
           <OverviewDashboard apiBase={API} headers={headers} refreshKey={lastRefresh?.getTime()} onNavigate={(t) => setTab(t as Tab)} />
 
-          {/* Server utilization */}
-          {servers.length > 0 && (
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Server className="h-4 w-4 text-muted-foreground" />
-                  Infrastructure Utilization
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {servers.map(s => {
-                  const memPct = s.total_memory_mb > 0 ? (s.used_memory_mb / s.total_memory_mb) * 100 : 0;
-                  const cpuPct = s.total_cpu > 0 ? (s.load_avg / s.total_cpu) * 100 : 0;
-                  const projPct = s.max_projects > 0 ? (s.current_projects / s.max_projects) * 100 : 0;
-                  return (
-                    <div key={s.id} className="rounded-lg border border-border/50 p-3">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium">{s.label}</span>
-                          <Badge variant="outline" className={`text-[9px] ${
-                            s.status === "active" ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/50"
-                            : s.status === "draining" ? "bg-amber-500/20 text-amber-600 dark:text-amber-400"
-                            : "bg-red-500/20 text-red-600 dark:text-red-400"
-                          }`}>{s.status}</Badge>
-                          {s.is_local && <Badge variant="outline" className="text-[9px]">primary</Badge>}
-                          {s.user_id && <Badge variant="outline" className="text-[9px] text-violet-600 dark:text-violet-400 border-violet-500/30">BYOC</Badge>}
+          {/* Platform servers — active shown in full; offline condensed into one
+              group so empty BYOC boxes don't dominate the view. Matches the
+              overview's surface-panel system (not the old Card chrome). */}
+          {servers.length > 0 && (() => {
+            const up = servers.filter(s => s.status === "active" || s.status === "draining");
+            const down = servers.filter(s => s.status !== "active" && s.status !== "draining");
+            return (
+              <div className="rounded-2xl surface p-4 sm:p-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <p className="flex items-center gap-2 text-sm font-semibold">
+                    <Server className="h-4 w-4 text-muted-foreground" /> Platform servers
+                  </p>
+                  <span className="text-[11.5px] text-muted-foreground">
+                    <span className="font-medium text-foreground">{up.length}</span>/{servers.length} online
+                  </span>
+                </div>
+                <div className="space-y-2.5">
+                  {up.map(s => {
+                    const memPct = s.total_memory_mb > 0 ? (s.used_memory_mb / s.total_memory_mb) * 100 : 0;
+                    const cpuPct = s.total_cpu > 0 ? (s.load_avg / s.total_cpu) * 100 : 0;
+                    const projPct = s.max_projects > 0 ? (s.current_projects / s.max_projects) * 100 : 0;
+                    return (
+                      <div key={s.id} className="rounded-xl border border-border/50 bg-background/40 p-3.5 dark:bg-white/[0.02]">
+                        <div className="mb-2.5 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className={`h-2 w-2 rounded-full ${s.status === "active" ? "bg-emerald-500" : "bg-amber-500"}`} />
+                            <span className="text-sm font-medium">{s.label}</span>
+                            <Badge variant="outline" className={`text-[9px] ${
+                              s.status === "active" ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/40"
+                              : "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/40"
+                            }`}>{s.status}</Badge>
+                            {s.is_local && <Badge variant="outline" className="text-[9px]">primary</Badge>}
+                            {s.user_id && <Badge variant="outline" className="text-[9px] text-violet-600 dark:text-violet-400 border-violet-500/30">BYOC</Badge>}
+                          </div>
+                          <div className="text-right">
+                            <span className="block font-mono text-[10px] text-muted-foreground">{s.host}</span>
+                            <span className="block text-[9px] text-muted-foreground/60" title="Live metrics are probed from each host's /proc every 60s via heartbeat">measured {agoShort(s.last_heartbeat)}</span>
+                          </div>
                         </div>
-                        <div className="text-right">
-                          <span className="block text-[10px] text-muted-foreground font-mono">{s.host}</span>
-                          <span className="block text-[9px] text-muted-foreground/60" title="Live metrics are probed from each host's /proc every 60s via heartbeat">
-                            {s.status === "active" ? `measured ${agoShort(s.last_heartbeat)}` : "no recent probe"}
-                          </span>
+                        <div className="grid grid-cols-3 gap-2">
+                          <UtilBar label="RAM used" used={s.used_memory_mb} total={s.total_memory_mb} pct={memPct} unit="MB" />
+                          <UtilBar label="Load (1m avg)" used={parseFloat(s.load_avg.toFixed(1))} total={s.total_cpu} pct={cpuPct} unit="cores" />
+                          <UtilBar label="Projects" used={s.current_projects} total={s.max_projects} pct={projPct} unit="" />
                         </div>
                       </div>
-                      <div className="grid grid-cols-3 gap-2">
-                        <UtilBar label="RAM used" used={s.used_memory_mb} total={s.total_memory_mb} pct={memPct} unit="MB" />
-                        <UtilBar label="Load (1m avg)" used={parseFloat(s.load_avg.toFixed(1))} total={s.total_cpu} pct={cpuPct} unit="cores" />
-                        <UtilBar label="Projects" used={s.current_projects} total={s.max_projects} pct={projPct} unit="" />
+                    );
+                  })}
+                  {down.length > 0 && (
+                    <div className="rounded-xl border border-border/50 bg-muted/20 p-3">
+                      <p className="eyebrow mb-2 flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-red-500/70" /> Offline · {down.length}</p>
+                      <div className="space-y-1">
+                        {down.map(s => (
+                          <div key={s.id} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-[12.5px] hover:bg-muted/40">
+                            <span className="font-medium">{s.label}</span>
+                            {s.user_id && <Badge variant="outline" className="text-[9px] text-violet-600 dark:text-violet-400 border-violet-500/30">BYOC</Badge>}
+                            <span className="font-mono text-[11px] text-muted-foreground/70">{s.current_projects}/{s.max_projects} apps</span>
+                            <span className="ml-auto font-mono text-[10.5px] text-muted-foreground/70">{s.host}</span>
+                            <span className="hidden text-[10px] text-muted-foreground/50 sm:inline">no recent probe</span>
+                          </div>
+                        ))}
                       </div>
                     </div>
-                  );
-                })}
-              </CardContent>
-            </Card>
-          )}
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Quick actions */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm">Quick Actions</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5"
+          <div className="rounded-2xl surface p-4 sm:p-5">
+            <p className="mb-3 text-sm font-semibold">Quick actions</p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" className="h-9 gap-1.5 text-[13px]"
                 onClick={() => { setTab("projects"); redeployAll("running"); }} disabled={redeploying}>
-                {redeploying ? <Loader2 className="h-3 w-3 animate-spin" /> : <Rocket className="h-3 w-3" />}
+                {redeploying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Rocket className="h-3.5 w-3.5" />}
                 Redeploy running
               </Button>
-              <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5"
+              <Button size="sm" variant="outline" className="h-9 gap-1.5 text-[13px]"
                 onClick={() => { setTab("projects"); redeployAll(); }} disabled={redeploying}>
-                <RotateCcw className="h-3 w-3" /> Redeploy all
+                <RotateCcw className="h-3.5 w-3.5" /> Redeploy all
               </Button>
-              <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5"
+              <Button size="sm" variant="outline" className="h-9 gap-1.5 text-[13px]"
                 onClick={() => { setTab("backups"); runBackupNow(); }} disabled={backupRunning}>
-                {backupRunning ? <Loader2 className="h-3 w-3 animate-spin" /> : <HardDrive className="h-3 w-3" />}
+                {backupRunning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <HardDrive className="h-3.5 w-3.5" />}
                 Run backup now
               </Button>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </div>
       )}
 
