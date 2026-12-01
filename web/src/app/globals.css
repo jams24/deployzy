@@ -10,7 +10,7 @@
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-heading: var(--font-sans);
-  --font-serif: var(--font-serif), Georgia, serif;
+  --font-serif: Georgia, serif;
 
   /* Launch: Deployzy's two brand colours, straight from the logo brackets.
      Green means live / deployed / go; cyan is its partner in gradients. */
@@ -494,8 +494,8 @@ html:not(.dark) .gradient-border { --gb-bg: #ffffff; }
 
    Paper & ink: neutral surfaces, hairline borders, ink pill actions, mono
    figures. Two brand colours from the logo: blue (brand, actions) and
-   cyan, used together only in the hero gradient. Headlines are Geist with one
-   Instrument Serif italic word. The 3D hero lives in a dark ink card in both
+   cyan, used together only in the hero gradient. Headlines are Geist throughout
+   (the serif italic accent word was dropped 2026-12-01). The 3D hero lives in a dark ink card in both
    themes so the scene reads the same everywhere.
    ─────────────────────────────────────────────────────────────────────────── */
 
@@ -539,12 +539,14 @@ html:not(.dark) .gradient-border { --gb-bg: #ffffff; }
   text-transform: uppercase;
   color: var(--muted-foreground);
 }
-/* Serif italic for one or two words inside a headline. */
+/* Headline accent word. Was Instrument Serif italic; dropped 2026-12-01 (owner
+   preference) — now just inherits the headline's Geist so every heading is one
+   typeface. Kept as a class so call sites (and .text-launch pairing) still work. */
 .accent-serif {
-  font-family: var(--font-serif), Georgia, serif;
-  font-style: italic;
-  font-weight: 400;
-  letter-spacing: -0.01em;
+  font-family: inherit;
+  font-style: normal;
+  font-weight: inherit;
+  letter-spacing: inherit;
 }
 /* Launch gradient (brand blue → cyan), for one hero word at most. */
 .text-launch {

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import { CookieNotice } from "@/components/cookie-notice";
 import "./globals.css";
 
-// Geist for UI and headlines, Geist Mono for code and figures, and Instrument
-// Serif italic for the one accent word in a headline (`.accent-serif`).
+// Geist for UI and headlines (one typeface, no serif accent), Geist Mono for
+// code and figures.
 const sans = Geist({
   variable: "--font-sans",
   subsets: ["latin"],
@@ -15,14 +15,6 @@ const sans = Geist({
 const mono = Geist_Mono({
   variable: "--font-mono",
   subsets: ["latin"],
-  display: "swap",
-});
-
-const serif = Instrument_Serif({
-  variable: "--font-serif",
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
   display: "swap",
 });
 
@@ -89,7 +81,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${sans.variable} ${mono.variable} ${serif.variable} h-full antialiased`}
+      className={`${sans.variable} ${mono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col bg-background text-foreground w-full max-w-[100vw]">
