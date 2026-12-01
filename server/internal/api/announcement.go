@@ -15,6 +15,7 @@ const settingAnnouncement = "announcement"
 
 type announcement struct {
 	ID        string `json:"id"`
+	Type      string `json:"type,omitempty"` // info | success | warning | danger
 	Message   string `json:"message"`
 	LinkURL   string `json:"linkUrl,omitempty"`
 	LinkLabel string `json:"linkLabel,omitempty"`
@@ -60,6 +61,12 @@ func (s *Server) handleAdminSetAnnouncement(w http.ResponseWriter, r *http.Reque
 	body.LinkLabel = strings.TrimSpace(body.LinkLabel)
 	if body.LinkLabel == "" && body.LinkURL != "" {
 		body.LinkLabel = "Open"
+	}
+	body.Type = strings.ToLower(strings.TrimSpace(body.Type))
+	switch body.Type {
+	case "info", "success", "warning", "danger":
+	default:
+		body.Type = "info"
 	}
 	body.ID = strconv.FormatInt(time.Now().UnixMilli(), 10)
 	out, _ := json.Marshal(body)

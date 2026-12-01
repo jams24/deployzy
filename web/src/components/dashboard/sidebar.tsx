@@ -277,8 +277,8 @@ export function Sidebar({ onNavigate, onClose, className }: { onNavigate?: () =>
         </div>
       )}
 
-      {/* Account */}
-      <div className="shrink-0 border-t border-sidebar-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {/* Account — pinned profile bar, set off under a divider line (Brimble-style) */}
+      <div className="shrink-0 border-t border-sidebar-border bg-foreground/[0.015] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:bg-white/[0.02]">
         <div className="flex items-center gap-2.5">
           <Link
             href="/settings"
