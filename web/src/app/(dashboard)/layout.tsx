@@ -176,6 +176,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  // The admin console brings its own section rail, so on wide screens the
+  // dashboard sidebar steps aside and the console gets the full width.
+  const pathname = usePathname();
+  const adminConsole = pathname === "/admin";
 
   if (wrongHost) {
     return <div className="flex h-[100dvh] items-center justify-center bg-background text-[13.5px] text-muted-foreground">Redirecting…</div>;
@@ -187,7 +191,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <IconContext.Provider value={ICONS}>
       <OnboardingProvider>
       <div className="flex h-[100dvh] overflow-hidden bg-background">
-        <Sidebar className="hidden md:flex" />
+        <Sidebar className={adminConsole ? "hidden md:flex lg:hidden" : "hidden md:flex"} />
         <MobileDrawer open={drawerOpen} onClose={closeDrawer} />
 
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[oklch(0.982_0_0)] dark:bg-transparent">
@@ -199,7 +203,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <div className="animate-aurora-b absolute -top-24 right-[8%] h-48 w-[420px] rounded-full bg-brand-cyan/[0.045] blur-[110px]" />
             </div>
 
-            <div className="relative mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">{children}</div>
+            <div className={`relative mx-auto px-4 py-6 sm:px-6 sm:py-8 ${adminConsole ? "max-w-[1720px]" : "max-w-6xl lg:px-8"}`}>{children}</div>
             <UpgradeDialogHost />
           </main>
           <MobileTabBar onMore={openDrawer} />

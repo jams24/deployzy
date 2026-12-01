@@ -20,7 +20,7 @@ import {
   HardDrive, CheckCircle2, AlertCircle,
   Clock, UserCheck, Layers, ChevronUp, ChevronDown, LayoutTemplate,
   Eye, EyeOff, Copy, Ban, Moon, Flag, Sparkles, ChevronsUpDown, CircleDollarSign, Megaphone,
-  Mail, Bell, Info, AlertTriangle, LifeBuoy, Box,
+  Mail, Bell, Info, AlertTriangle, LifeBuoy, Box, ChevronLeft,
 } from "lucide-react";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
@@ -448,7 +448,21 @@ function formatTs(ts: string) {
 }
 
 export default function AdminPage() {
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTabState] = useState<Tab>("overview");
+  // Keep the open section in the URL (?tab=users) so it survives a refresh and
+  // can be linked to. Overview is the bare /admin.
+  const setTab = useCallback((t: Tab) => {
+    setTabState(t);
+    try {
+      const url = new URL(window.location.href);
+      if (t === "overview") url.searchParams.delete("tab"); else url.searchParams.set("tab", t);
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("tab");
+    if (fromUrl && NAV_ITEMS.some((it) => it.id === fromUrl)) setTabState(fromUrl as Tab);
+  }, []);
   const [navSearch, setNavSearch] = useState("");
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const closeSections = useCallback(() => setSectionsOpen(false), []);
@@ -1567,55 +1581,68 @@ export default function AdminPage() {
 
   return (
     <div>
-      {/* Page header — compact ops-console bar, divider sets it off from the grid */}
-      <div className="rise mb-6 flex flex-col gap-3 border-b border-[var(--dz-hairline)] pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <p className="eyebrow flex items-center gap-1.5">
-            <Shield className="h-3.5 w-3.5 text-[var(--dz-green-strong)] dark:text-brand" />
-            System
-          </p>
-          <div className="mt-1.5 flex items-center gap-2.5">
-            <h1 className="text-[23px] font-semibold leading-none tracking-[-0.03em] sm:text-[27px]">Admin Console</h1>
-            <span className={`hidden items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11.5px] font-medium sm:inline-flex ${autoRefresh ? "border-brand/30 bg-brand/10 text-[var(--dz-green-strong)] dark:text-brand" : "border-[var(--dz-hairline)] text-muted-foreground"}`}>
-              <span className={`h-1.5 w-1.5 rounded-full ${autoRefresh ? "bg-brand animate-pulse" : "bg-zinc-400"}`} />
-              {autoRefresh ? "Live" : "Paused"}
+      {/* Console header — where you are (section › page), live status, and the
+          global controls. Sticks to the top so Live/refresh stay in reach. */}
+      <div className="frost relative z-20 -mx-4 -mt-6 mb-5 border-b border-[var(--dz-hairline)] px-4 py-3 sm:-mx-6 sm:-mt-8 sm:px-6 lg:sticky lg:top-0">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/10">
+              <CurrentIcon className="h-[18px] w-[18px] text-[var(--dz-green-strong)] dark:text-brand" />
             </span>
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-[12px] leading-none text-muted-foreground">
+                <Shield className="h-3 w-3" /> Admin <span className="opacity-50">/</span> {current.group}
+              </p>
+              <h1 className="mt-1 truncate text-[20px] font-semibold leading-none tracking-[-0.02em]">{current.label}</h1>
+            </div>
           </div>
-          <p className="mt-1.5 text-[13.5px] text-muted-foreground">
-            Platform operations center
-            {lastRefresh && (
-              <span className="tabular-nums text-muted-foreground/70"> · refreshed {lastRefresh.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}</span>
-            )}
-          </p>
-        </div>
-        {/* Control cluster — Live+refresh grouped into one segment, then links */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--dz-hairline)] bg-background/60 p-1 dark:bg-white/[0.03]">
-            <button
-              type="button"
-              onClick={() => setAutoRefresh(v => !v)}
-              aria-pressed={autoRefresh}
-              title={autoRefresh ? "Auto-refresh is on (every 15s). Click to pause." : "Auto-refresh is paused. Click to resume."}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors ${autoRefresh ? "bg-brand/10 text-[var(--dz-green-strong)] dark:text-brand" : "text-muted-foreground hover:text-foreground"}`}
+
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {/* Find a user from anywhere in the console */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const q = (new FormData(e.currentTarget).get("q") as string || "").trim();
+                if (!q) return;
+                setUserSearch(q); setTab("users");
+                e.currentTarget.reset();
+              }}
+              className="relative hidden xl:block"
             >
-              <Radio className={`h-3.5 w-3.5 ${autoRefresh ? "animate-pulse" : ""}`} />
-              {autoRefresh ? "Live" : "Paused"}
-            </button>
-            <button
-              type="button"
-              onClick={() => { loadStats(); loadSessions(); }}
-              title="Refresh now" aria-label="Refresh now"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${statsLoading ? "animate-spin" : ""}`} />
-            </button>
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/70" />
+              <input name="q" placeholder="Find a user by email, IP or ID…" aria-label="Find a user"
+                className="h-9 w-72 rounded-xl border border-[var(--dz-hairline)] bg-background/70 pl-8 pr-3 text-[13.5px] outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-foreground/25 dark:bg-white/[0.03]" />
+            </form>
+            <span className="hidden text-[12.5px] tabular-nums text-muted-foreground 2xl:inline">
+              {lastRefresh ? `Updated ${lastRefresh.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}` : ""}
+            </span>
+            <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--dz-hairline)] bg-background/60 p-1 dark:bg-white/[0.03]">
+              <button
+                type="button"
+                onClick={() => setAutoRefresh(v => !v)}
+                aria-pressed={autoRefresh}
+                title={autoRefresh ? "Auto-refresh is on (every 15s). Click to pause." : "Auto-refresh is paused. Click to resume."}
+                className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors ${autoRefresh ? "bg-brand/10 text-[var(--dz-green-strong)] dark:text-brand" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${autoRefresh ? "bg-brand animate-pulse" : "bg-zinc-400"}`} />
+                {autoRefresh ? "Live" : "Paused"}
+              </button>
+              <button
+                type="button"
+                onClick={() => { loadStats(); loadSessions(); setLastRefresh(new Date()); }}
+                title="Refresh now" aria-label="Refresh now"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${statsLoading ? "animate-spin" : ""}`} />
+              </button>
+            </div>
+            <Button size="sm" variant="outline" className={headerBtn} nativeButton={false} render={<Link href="/admin/blog" />}>
+              <FileText className="h-3.5 w-3.5" />Blog
+            </Button>
+            <Button size="sm" variant="outline" className={headerBtn} nativeButton={false} render={<Link href="/admin/templates" />}>
+              <LayoutTemplate className="h-3.5 w-3.5" />Templates
+            </Button>
           </div>
-          <Button size="sm" variant="outline" className={headerBtn} nativeButton={false} render={<Link href="/admin/blog" />}>
-            <FileText className="h-3.5 w-3.5" />Blog
-          </Button>
-          <Button size="sm" variant="outline" className={headerBtn} nativeButton={false} render={<Link href="/admin/templates" />}>
-            <LayoutTemplate className="h-3.5 w-3.5" />Templates
-          </Button>
         </div>
       </div>
 
@@ -1661,7 +1688,10 @@ export default function AdminPage() {
       {/* Two-column shell: grouped sidebar nav + content */}
       <div className="flex gap-6 items-start">
         {/* ── Sidebar ─────────────────────────────────────────────────────── */}
-        <aside className="hidden lg:flex w-64 shrink-0 sticky top-3 self-start flex-col gap-3 h-[calc(100dvh-7rem)]">
+        <aside className="hidden lg:flex w-60 shrink-0 sticky top-[84px] self-start flex-col gap-3 h-[calc(100dvh-10rem)]">
+          <Link href="/overview" className="flex shrink-0 items-center gap-2 rounded-xl px-2 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground">
+            <ChevronLeft className="h-4 w-4" /> Back to dashboard
+          </Link>
           <div className="relative shrink-0">
             <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
             <input
@@ -1715,7 +1745,8 @@ export default function AdminPage() {
       {/* ── OVERVIEW TAB ─────────────────────────────────────────────────── */}
       {tab === "overview" && (
         <div className="space-y-4">
-          <OverviewDashboard apiBase={API} headers={headers} refreshKey={lastRefresh?.getTime()} onNavigate={(t) => setTab(t as Tab)} />
+          <OverviewDashboard apiBase={API} headers={headers} refreshKey={lastRefresh?.getTime()} onNavigate={(t) => setTab(t as Tab)}
+            onFindUser={(email) => { setUserSearch(email); setTab("users"); document.querySelector("main")?.scrollTo({ top: 0 }); }} />
 
           {/* Platform servers — active shown in full; offline condensed into one
               group so empty BYOC boxes don't dominate the view. Matches the

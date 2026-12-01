@@ -4,7 +4,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import {
   Users, Rocket, Activity, Radio, Globe, HardDrive, AlertTriangle, Flag, Server,
-  UserPlus, CheckCircle2, Loader2,
+  UserPlus, CheckCircle2, Loader2, DollarSign, CreditCard, ShoppingCart, UserCheck,
+  LifeBuoy, Box, ShieldAlert, ThumbsDown, Ban, MailWarning, Sparkles, ArrowRight, Mail, Search,
 } from "lucide-react";
 import { fmtBytes, timeAgo } from "@/components/admin/pager";
 import { CountUp, DashMotion, KpiCard, halves, sum } from "@/components/admin/dash-kit";
@@ -261,26 +262,322 @@ function ActivityFeed({ o }: { o: Overview }) {
   );
 }
 
+// ── Insights (business half) ──────────────────────────────────────────────
+interface Lead {
+  user_id: string; email: string; name: string; country: string; projects: number; deploys_14d: number;
+  bandwidth_pct: number; limit_hits: number; checkout_plan: string; score: number;
+  last_active: string | null; created_at: string;
+}
+interface Insights {
+  mrr: number; revenue_30d: number; revenue_prev_30d: number; paying_users: number;
+  plan_mix: Record<string, number>; mrr_by_plan: Record<string, number>;
+  abandoned_30d: number; abandoned_value_30d: number; abandoned_users_30d: number;
+  signups_7d: number; signups_prev_7d: number; active_7d: number;
+  funnel: { signups: number; verified: number; deployed: number; checkout: number; paid: number };
+  leads: Lead[];
+  attention: {
+    open_abuse: number; open_feedback: number; crashed_apps: number; deploys_failed_24h: number; deploys_24h: number;
+    servers_offline: number; sandboxes_running: number; limit_hits_7d: number; unhelpful_docs_30d: number;
+    suspended_users: number; unverified_recent_7d: number;
+  };
+  countries: { country: string; users: number }[];
+  ai_credits_30d: number; ai_users_30d: number;
+}
+
+const usd = (n: number) => `$${n.toLocaleString(undefined, { maximumFractionDigits: n >= 100 ? 0 : 2 })}`;
+const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
+function flag(cc: string) {
+  if (!/^[A-Za-z]{2}$/.test(cc)) return "🌐";
+  return String.fromCodePoint(...cc.toUpperCase().split("").map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
+}
+const PLAN_COLORS: Record<string, string> = { free: "#a1a1aa", hobby: "#10b981", pro: "#8b5cf6", team: "#0ea5e9", premium: "#f59e0b" };
+
+function SectionLabel({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className="flex items-end justify-between gap-3 pt-2">
+      <p className="eyebrow">{children}</p>
+      {action}
+    </div>
+  );
+}
+
+// Everything that needs a human, as one grid of tiles. Zero = calm grey;
+// anything waiting is tinted by severity and jumps to the right section.
+function AttentionQueue({ a, onNavigate }: { a: Insights["attention"]; onNavigate?: (tab: string) => void }) {
+  const items = [
+    { n: a.open_abuse, label: "Open abuse reports", icon: Flag, tab: "abuse", tone: "red" },
+    { n: a.crashed_apps, label: "Crashed / failed apps", icon: AlertTriangle, tab: "projects", tone: "amber" },
+    { n: a.deploys_failed_24h, label: `Failed deploys · 24h`, icon: Rocket, tab: "projects", tone: "amber", note: a.deploys_24h ? `of ${a.deploys_24h}` : undefined },
+    { n: a.servers_offline, label: "Platform servers offline", icon: Server, tab: "infra", tone: "red" },
+    { n: a.open_feedback, label: "Open feedback", icon: LifeBuoy, tab: "feedback", tone: "sky" },
+    { n: a.unhelpful_docs_30d, label: "“Not helpful” docs votes · 30d", icon: ThumbsDown, tab: "feedback", tone: "sky" },
+    { n: a.limit_hits_7d, label: "Plan-limit hits · 7d", icon: ShieldAlert, tab: "plans", tone: "violet" },
+    { n: a.sandboxes_running, label: "Sandboxes running", icon: Box, tab: "sandboxes", tone: "neutral" },
+    { n: a.unverified_recent_7d, label: "Unverified signups · 7d", icon: MailWarning, tab: "users", tone: "neutral" },
+    { n: a.suspended_users, label: "Suspended accounts", icon: Ban, tab: "users", tone: "neutral" },
+  ];
+  const tone: Record<string, string> = {
+    red: "border-red-500/25 bg-red-500/[0.06] text-red-700 dark:text-red-400",
+    amber: "border-amber-500/25 bg-amber-500/[0.06] text-amber-700 dark:text-amber-400",
+    sky: "border-sky-500/25 bg-sky-500/[0.06] text-sky-700 dark:text-sky-400",
+    violet: "border-violet-500/25 bg-violet-500/[0.06] text-violet-700 dark:text-violet-400",
+    neutral: "border-[var(--dz-hairline)] bg-foreground/[0.02] text-foreground",
+  };
+  const waiting = items.filter((i) => i.n > 0 && i.tone !== "neutral").length;
+  return (
+    <div className="ov-rise rounded-2xl surface p-4 sm:p-5">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          {waiting > 0 ? <AlertTriangle className="h-4 w-4 text-amber-500" /> : <CheckCircle2 className="h-4 w-4 text-emerald-500" />}
+          Needs attention
+        </p>
+        <span className="text-[12px] text-muted-foreground">{waiting > 0 ? `${waiting} area${waiting === 1 ? "" : "s"} waiting on you` : "All clear"}</span>
+      </div>
+      <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-3 @5xl:grid-cols-5">
+        {items.map((it, i) => {
+          const live = it.n > 0;
+          return (
+            <button key={it.label} type="button" onClick={() => onNavigate?.(it.tab)}
+              className={`ov-rise group flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors hover:border-foreground/20 ${
+                live ? tone[it.tone] : "border-[var(--dz-hairline)] text-muted-foreground"}`}
+              style={{ animationDelay: `${i * 25}ms` }}>
+              <it.icon className={`mt-0.5 h-4 w-4 shrink-0 ${live ? "" : "opacity-50"}`} />
+              <span className="min-w-0 flex-1">
+                <span className={`block text-[19px] font-semibold leading-none tabular-nums ${live ? "" : "text-muted-foreground/70"}`}>
+                  {it.n.toLocaleString()}{it.note && <span className="ml-1 text-[11.5px] font-normal opacity-70">{it.note}</span>}
+                </span>
+                <span className="mt-1 block truncate text-[12px] opacity-90" title={it.label}>{it.label}</span>
+              </span>
+              <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// Signup → paid funnel for the last 30 days' signups.
+function FunnelPanel({ f }: { f: Insights["funnel"] }) {
+  const steps = [
+    { label: "Signed up", n: f.signups },
+    { label: "Verified email", n: f.verified },
+    { label: "Deployed an app", n: f.deployed },
+    { label: "Started checkout", n: f.checkout },
+    { label: "Paid", n: f.paid },
+  ];
+  const top = Math.max(1, f.signups);
+  return (
+    <div className="ov-rise flex flex-col rounded-2xl surface p-4 sm:p-5">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-sm font-semibold">Conversion funnel</p>
+        <span className="text-[12px] text-muted-foreground">signups in the last 30 days</span>
+      </div>
+      <div className="mt-4 space-y-3">
+        {steps.map((st, i) => {
+          const prev = i === 0 ? st.n : steps[i - 1].n;
+          const w = (st.n / top) * 100;
+          return (
+            <div key={st.label}>
+              <div className="mb-1 flex items-center justify-between text-[12.5px]">
+                <span className="text-muted-foreground">{st.label}</span>
+                <span className="tabular-nums">
+                  <span className="font-semibold">{st.n}</span>
+                  {i > 0 && <span className="ml-2 text-[11.5px] text-muted-foreground">{pct(st.n, prev)}% of prev</span>}
+                </span>
+              </div>
+              <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+                <div className="ov-grow h-full rounded-full bg-[var(--dz-green)]" style={{ width: `${Math.max(w, st.n > 0 ? 2 : 0)}%`, opacity: 1 - i * 0.13, animationDelay: `${i * 70}ms` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-auto pt-4 text-[12px] text-muted-foreground">
+        Signup → paid: <span className="font-semibold text-foreground">{pct(f.paid, f.signups)}%</span>
+        {f.deployed > 0 && <> · deployed → paid: <span className="font-semibold text-foreground">{pct(f.paid, f.deployed)}%</span></>}
+      </p>
+    </div>
+  );
+}
+
+function PlanMixPanel({ i }: { i: Insights }) {
+  const order = ["free", "hobby", "pro", "team", "premium"];
+  const entries = Object.entries(i.plan_mix).sort((a, b) => (order.indexOf(a[0]) + 99 * +(order.indexOf(a[0]) < 0)) - (order.indexOf(b[0]) + 99 * +(order.indexOf(b[0]) < 0)));
+  const total = Math.max(1, sum(entries.map(([, n]) => n)));
+  const paid = total - (i.plan_mix.free || 0);
+  return (
+    <div className="ov-rise flex flex-col rounded-2xl surface p-4 sm:p-5">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-sm font-semibold">Plan mix</p>
+        <span className="text-[12px] text-muted-foreground">{pct(paid, total)}% on a paid plan</span>
+      </div>
+      <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-muted">
+        {entries.map(([plan, n]) => (
+          <div key={plan} className="ov-grow h-full" title={`${plan}: ${n}`} style={{ width: `${(n / total) * 100}%`, background: PLAN_COLORS[plan] || "#d4d4d8" }} />
+        ))}
+      </div>
+      <div className="mt-4 space-y-2">
+        {entries.map(([plan, n]) => (
+          <div key={plan} className="flex items-center gap-2.5 text-[13px]">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: PLAN_COLORS[plan] || "#d4d4d8" }} />
+            <span className="flex-1 capitalize">{plan}</span>
+            <span className="tabular-nums font-medium">{n.toLocaleString()}</span>
+            <span className="w-16 text-right text-[12px] tabular-nums text-muted-foreground">{i.mrr_by_plan[plan] ? `${usd(i.mrr_by_plan[plan])}/mo` : "—"}</span>
+          </div>
+        ))}
+      </div>
+      <div className="mt-auto grid grid-cols-2 gap-2 pt-4 text-xs">
+        <div className="rounded-lg bg-muted/40 px-3 py-2">
+          <p className="text-[11px] text-muted-foreground">ARPU (paying)</p>
+          <p className="mt-0.5 font-semibold tabular-nums">{i.paying_users ? usd(i.mrr / i.paying_users) : "—"}</p>
+        </div>
+        <div className="rounded-lg bg-muted/40 px-3 py-2">
+          <p className="text-[11px] text-muted-foreground">AI credits used · 30d</p>
+          <p className="mt-0.5 font-semibold tabular-nums">{Math.round(i.ai_credits_30d).toLocaleString()} <span className="font-normal text-muted-foreground">· {i.ai_users_30d} users</span></p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Free users most likely to pay, with the signals behind the score.
+function LeadsPanel({ leads, onFindUser }: { leads: Lead[]; onFindUser?: (email: string) => void }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? leads : leads.slice(0, 8);
+  return (
+    <div className="ov-rise overflow-hidden rounded-2xl surface">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-3 pt-4 sm:px-5">
+        <div>
+          <p className="flex items-center gap-2 text-sm font-semibold"><Sparkles className="h-4 w-4 text-[var(--dz-green-strong)] dark:text-brand" /> Upgrade leads</p>
+          <p className="mt-0.5 text-[12px] text-muted-foreground">Free users showing intent: unpaid checkouts, plan-limit hits, heavy usage. Highest score first.</p>
+        </div>
+        <span className="text-[12px] text-muted-foreground">{leads.length} lead{leads.length === 1 ? "" : "s"}</span>
+      </div>
+      {leads.length === 0 ? (
+        <p className="border-t border-[var(--dz-hairline)] px-5 py-10 text-center text-[13px] text-muted-foreground">No free users are showing upgrade signals right now.</p>
+      ) : (
+        <div className="overflow-x-auto border-t border-[var(--dz-hairline)]">
+          <table className="w-full min-w-[760px] text-left text-[13px]">
+            <thead>
+              <tr className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                <th className="px-5 py-2 font-medium">User</th>
+                <th className="px-3 py-2 font-medium">Signals</th>
+                <th className="px-3 py-2 font-medium">Usage</th>
+                <th className="px-3 py-2 font-medium">Last active</th>
+                <th className="px-3 py-2 text-right font-medium">Score</th>
+                <th className="px-5 py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((l) => (
+                <tr key={l.user_id} className="border-t border-[var(--dz-hairline)] align-middle hover:bg-foreground/[0.02]">
+                  <td className="px-5 py-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[15px] leading-none" title={l.country || "unknown"}>{flag(l.country)}</span>
+                      <div className="min-w-0">
+                        <p className="max-w-[240px] truncate font-medium">{l.email}</p>
+                        <p className="text-[11.5px] text-muted-foreground">joined {timeAgo(l.created_at)}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <div className="flex max-w-[300px] flex-wrap gap-1">
+                      {l.checkout_plan && <Chip tone="green" icon={ShoppingCart}>Unpaid {l.checkout_plan} checkout</Chip>}
+                      {l.limit_hits > 0 && <Chip tone="violet" icon={ShieldAlert}>Hit plan limit ×{l.limit_hits}</Chip>}
+                      {l.bandwidth_pct >= 50 && <Chip tone="amber" icon={HardDrive}>{Math.round(l.bandwidth_pct)}% bandwidth</Chip>}
+                      {l.deploys_14d >= 5 && <Chip tone="sky" icon={Rocket}>{l.deploys_14d} deploys · 14d</Chip>}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2.5 text-[12.5px] tabular-nums text-muted-foreground">
+                    {l.projects} project{l.projects === 1 ? "" : "s"} · {l.deploys_14d} deploy{l.deploys_14d === 1 ? "" : "s"}
+                  </td>
+                  <td className="px-3 py-2.5 text-[12.5px] text-muted-foreground">{l.last_active ? timeAgo(l.last_active) : "—"}</td>
+                  <td className="px-3 py-2.5 text-right">
+                    <span className="inline-flex min-w-[2.5rem] justify-center rounded-md bg-[var(--dz-green)]/15 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-[var(--dz-green-strong)] dark:text-brand">{l.score}</span>
+                  </td>
+                  <td className="px-5 py-2.5">
+                    <div className="flex justify-end gap-1">
+                      <button type="button" onClick={() => onFindUser?.(l.email)} title="Open in Users"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground">
+                        <Search className="h-3.5 w-3.5" />
+                      </button>
+                      <a href={`mailto:${l.email}`} title="Email this user"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground">
+                        <Mail className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {leads.length > 8 && (
+            <button type="button" onClick={() => setAll((v) => !v)} className="w-full border-t border-[var(--dz-hairline)] py-2.5 text-[12.5px] text-muted-foreground hover:text-foreground">
+              {all ? "Show fewer" : `Show all ${leads.length}`}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Chip({ tone, icon: Icon, children }: { tone: string; icon: React.ComponentType<{ className?: string }>; children: React.ReactNode }) {
+  const cls: Record<string, string> = {
+    green: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+    violet: "bg-violet-500/10 text-violet-700 dark:text-violet-400",
+    amber: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+    sky: "bg-sky-500/10 text-sky-700 dark:text-sky-400",
+  };
+  return (
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11.5px] font-medium ${cls[tone]}`}>
+      <Icon className="h-3 w-3" />{children}
+    </span>
+  );
+}
+
+function CountriesPanel({ c }: { c: Insights["countries"] }) {
+  const total = Math.max(1, sum(c.map((x) => x.users)));
+  const max = Math.max(1, ...c.map((x) => x.users));
+  return (
+    <div className="ov-rise rounded-2xl surface p-4 sm:p-5">
+      <p className="text-sm font-semibold">Where users sign up from</p>
+      <div className="mt-3 space-y-2">
+        {c.map((x, i) => (
+          <div key={x.country} className="flex items-center gap-2.5 text-[12.5px]">
+            <span className="w-5 text-[15px] leading-none">{flag(x.country)}</span>
+            <span className="w-9 font-mono text-[11.5px] text-muted-foreground">{x.country === "??" ? "—" : x.country}</span>
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+              <div className="ov-grow h-full rounded-full bg-foreground/40" style={{ width: `${(x.users / max) * 100}%`, animationDelay: `${i * 50}ms` }} />
+            </div>
+            <span className="w-16 text-right tabular-nums text-muted-foreground">{x.users} · {pct(x.users, total)}%</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ── Page ──────────────────────────────────────────────────────────────────
 export function OverviewDashboard({
-  apiBase, headers, refreshKey, onNavigate,
+  apiBase, headers, refreshKey, onNavigate, onFindUser,
 }: {
-  apiBase: string; headers: () => Record<string, string>; refreshKey?: number; onNavigate?: (tab: string) => void;
+  apiBase: string; headers: () => Record<string, string>; refreshKey?: number;
+  onNavigate?: (tab: string) => void; onFindUser?: (email: string) => void;
 }) {
   // Cached via SWR so returning to the admin Overview paints instantly;
   // keepPreviousData keeps the dashboard up during the Live/refresh revalidate.
-  const { data: o, error, mutate } = useSWR<Overview>(
-    "admin:overview",
-    async () => {
-      const res = await fetch(`${apiBase}/api/v1/admin/overview`, { headers: headers() });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return (await res.json()) as Overview;
-    },
-    { keepPreviousData: true },
-  );
+  const fetcher = (path: string) => async () => {
+    const res = await fetch(`${apiBase}/api/v1/admin/${path}`, { headers: headers() });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  };
+  const { data: o, error, mutate } = useSWR<Overview>("admin:overview", fetcher("overview"), { keepPreviousData: true });
+  const { data: ins, error: insErr, mutate: mutateIns } = useSWR<Insights>("admin:insights", fetcher("insights"), { keepPreviousData: true });
   const err = error ? "Couldn't load overview" : "";
   // The admin header's Live/refresh control bumps refreshKey → revalidate.
-  useEffect(() => { if (refreshKey !== undefined) void mutate(); }, [refreshKey, mutate]);
+  useEffect(() => { if (refreshKey !== undefined) { void mutate(); void mutateIns(); } }, [refreshKey, mutate, mutateIns]);
 
   const k = useMemo(() => {
     if (!o) return null;
@@ -293,56 +590,66 @@ export function OverviewDashboard({
   if (err && !o) return <div className="rounded-2xl border border-red-500/30 bg-red-500/5 px-4 py-6 text-center text-sm text-red-600 dark:text-red-400">{err}</div>;
   if (!o || !k) {
     return (
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-[150px] animate-pulse rounded-2xl bg-muted/50" />)}
-        <div className="col-span-full flex justify-center py-2"><Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /></div>
+      <div className="space-y-3">
+        <div className="h-[132px] animate-pulse rounded-2xl bg-muted/50" />
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-[132px] animate-pulse rounded-2xl bg-muted/50" />)}
+        </div>
+        <div className="flex justify-center py-2"><Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /></div>
       </div>
     );
   }
 
-  const crashed = (o.projects_by_status.crashed || 0) + (o.projects_by_status.failed || 0);
-  const serversDown = o.servers_total - o.servers_active;
-  const alerts = [
-    o.open_abuse > 0 && { icon: Flag, text: `${o.open_abuse} open abuse report${o.open_abuse === 1 ? "" : "s"}`, tab: "abuse", tone: "red" },
-    crashed > 0 && { icon: AlertTriangle, text: `${crashed} app${crashed === 1 ? "" : "s"} crashed or failed`, tab: "projects", tone: "amber" },
-    serversDown > 0 && { icon: Server, text: `${serversDown} server${serversDown === 1 ? "" : "s"} offline`, tab: "infra", tone: "zinc" },
-  ].filter(Boolean) as { icon: typeof Flag; text: string; tab: string; tone: string }[];
+  const kpiGrid = "grid grid-cols-1 gap-3 @md:grid-cols-2 @3xl:grid-cols-3 @7xl:grid-cols-6";
 
   return (
     <div className="@container space-y-4">
       <DashMotion />
 
-      {alerts.length > 0 && (
-        <div className="ov-rise flex flex-wrap gap-2">
-          {alerts.map((a) => (
-            <button key={a.tab + a.text} onClick={() => onNavigate?.(a.tab)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors ${
-                a.tone === "red" ? "border-red-500/30 bg-red-500/5 text-red-600 hover:bg-red-500/10 dark:text-red-400"
-                : a.tone === "amber" ? "border-amber-500/30 bg-amber-500/5 text-amber-700 hover:bg-amber-500/10 dark:text-amber-400"
-                : "border-border bg-muted/40 text-muted-foreground hover:bg-muted"}`}>
-              <a.icon className="h-3.5 w-3.5" />{a.text}<span className="opacity-60">→</span>
-            </button>
-          ))}
-        </div>
+      {ins ? <AttentionQueue a={ins.attention} onNavigate={onNavigate} /> : insErr ? null : <div className="h-[132px] animate-pulse rounded-2xl bg-muted/50" />}
+
+      {/* ── Business ── */}
+      {ins && (
+        <>
+          <SectionLabel action={<button onClick={() => onNavigate?.("payments")} className="text-[12px] text-muted-foreground hover:text-foreground">Payments →</button>}>Business</SectionLabel>
+          <div className={kpiGrid}>
+            <KpiCard icon={DollarSign} label="MRR" value={ins.mrr} format={usd} delay={0}
+              sub={<>{ins.paying_users} paying subscription{ins.paying_users === 1 ? "" : "s"}</>} onClick={() => onNavigate?.("payments")} />
+            <KpiCard icon={CreditCard} label="Revenue" period="30d" value={ins.revenue_30d} format={usd} delay={40}
+              cur={ins.revenue_30d} prev={ins.revenue_prev_30d} span={30}
+              sub={<>prev 30d: {usd(ins.revenue_prev_30d)}</>} onClick={() => onNavigate?.("payments")} />
+            <KpiCard icon={UserCheck} label="Paid conversion" value={pct(ins.paying_users, sum(Object.values(ins.plan_mix)))} format={(n) => `${n}%`} delay={80}
+              sub={<>{ins.paying_users} of {sum(Object.values(ins.plan_mix)).toLocaleString()} users pay</>} onClick={() => onNavigate?.("users")} />
+            <KpiCard icon={ShoppingCart} label="Abandoned checkouts" period="30d" value={ins.abandoned_30d} delay={120}
+              sub={<><span className="text-foreground">{usd(ins.abandoned_value_30d)}</span>/mo left on the table · {ins.abandoned_users_30d} users</>} onClick={() => onNavigate?.("payments")} />
+            <KpiCard icon={UserPlus} label="Signups" period="7d" value={ins.signups_7d} delay={160}
+              cur={ins.signups_7d} prev={ins.signups_prev_7d} span={7}
+              sub={<>prev 7d: {ins.signups_prev_7d}</>} onClick={() => onNavigate?.("users")} />
+            <KpiCard icon={Activity} label="Active users" period="7d" value={ins.active_7d} delay={200}
+              sub={<>deployed, tunnelled, used AI or signed in</>} onClick={() => onNavigate?.("users")} />
+          </div>
+        </>
       )}
 
-      <div className="grid grid-cols-1 gap-3 @md:grid-cols-2 @3xl:grid-cols-3 @7xl:grid-cols-6">
-        <KpiCard icon={Users} label="Users" value={o.users_total} color="#10b981" delay={0}
+      {/* ── Platform ── */}
+      <SectionLabel action={<button onClick={() => onNavigate?.("analytics")} className="text-[12px] text-muted-foreground hover:text-foreground">Analytics →</button>}>Platform</SectionLabel>
+      <div className={kpiGrid}>
+        <KpiCard icon={Users} label="Users" value={o.users_total} delay={0}
           cur={k.signups.cur} prev={k.signups.prev} series={k.signups.recent}
-          sub={<><span className="text-foreground">+{k.signups.cur}</span> in 14d · {o.users_paid} paid</>}
+          sub={<><span className="text-foreground">+{k.signups.cur}</span> in 14d · {o.users_paid} on paid plans</>}
           onClick={() => onNavigate?.("users")} />
-        <KpiCard icon={Rocket} label="Deploys" period="14d" value={k.deploys.cur} color="#8b5cf6" delay={40}
+        <KpiCard icon={Rocket} label="Deploys" period="14d" value={k.deploys.cur} delay={40}
           cur={k.deploys.cur} prev={k.deploys.prev} series={k.deploys.recent}
           sub={<>today: {o.deploys_ok_today}/{o.deploys_today} succeeded</>} onClick={() => onNavigate?.("projects")} />
-        <KpiCard icon={Activity} label="Apps online" value={(o.projects_by_status.running || 0) + (o.projects_by_status.sleeping || 0)} color="#14b8a6" delay={80}
+        <KpiCard icon={Activity} label="Apps online" value={(o.projects_by_status.running || 0) + (o.projects_by_status.sleeping || 0)} delay={80}
           sub={<>{o.projects_by_status.sleeping || 0} asleep · {o.projects_total} total</>} onClick={() => onNavigate?.("projects")} />
-        <KpiCard icon={Radio} label="Tunnel sessions" period="14d" value={k.tunnels.cur} color="#0ea5e9" delay={120}
+        <KpiCard icon={Radio} label="Tunnel sessions" period="14d" value={k.tunnels.cur} delay={120}
           cur={k.tunnels.cur} prev={k.tunnels.prev} series={k.tunnels.recent}
           sub={<><span className="text-foreground">{o.tunnels_live}</span> live now</>} onClick={() => onNavigate?.("sessions")} />
-        <KpiCard icon={Globe} label="App visitors" period="14d" value={k.traffic.cur} color="#f59e0b" delay={160}
+        <KpiCard icon={Globe} label="App visitors" period="14d" value={k.traffic.cur} delay={160}
           cur={k.traffic.cur} prev={k.traffic.prev} series={k.traffic.recent}
-          sub={<>daily uniques, all apps</>} />
-        <KpiCard icon={HardDrive} label="Bandwidth" period="month" value={o.bandwidth_month_bytes} format={fmtBytes} color="#ec4899" delay={200}
+          sub={<>daily uniques, all apps</>} onClick={() => onNavigate?.("website")} />
+        <KpiCard icon={HardDrive} label="Bandwidth" period="month" value={o.bandwidth_month_bytes} format={fmtBytes} delay={200}
           sub={<>{o.servers_active}/{o.servers_total} platform servers up</>} onClick={() => onNavigate?.("infra")} />
       </div>
 
@@ -350,6 +657,21 @@ export function OverviewDashboard({
         <div className="min-w-0 @5xl:col-span-2"><ActivityChart o={o} /></div>
         <HealthRing o={o} onNavigate={onNavigate} />
       </div>
+
+      {/* ── Growth ── */}
+      {ins && (
+        <>
+          <SectionLabel>Growth</SectionLabel>
+          <div className="grid gap-4 @3xl:grid-cols-2 @6xl:grid-cols-3">
+            <FunnelPanel f={ins.funnel} />
+            <PlanMixPanel i={ins} />
+            <div className="@3xl:col-span-2 @6xl:col-span-1"><CountriesPanel c={ins.countries} /></div>
+          </div>
+          <LeadsPanel leads={ins.leads} onFindUser={onFindUser} />
+        </>
+      )}
+
+      <SectionLabel>Activity</SectionLabel>
       <div className="grid gap-4 @3xl:grid-cols-2">
         <ActivityFeed o={o} />
         <Stacks o={o} />

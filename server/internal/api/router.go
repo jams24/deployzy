@@ -372,6 +372,7 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 				r.Use(s.adminOnly)
 				r.Get("/stats", s.handleAdminStats)
 				r.Get("/overview", s.handleAdminOverview)
+				r.Get("/insights", s.handleAdminInsights)
 				r.Get("/users", s.handleAdminListUsers)
 				r.Put("/users/{userId}", s.handleAdminUpdateUser)
 				r.Delete("/users/{userId}", s.handleAdminDeleteUser)

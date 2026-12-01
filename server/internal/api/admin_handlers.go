@@ -690,3 +690,15 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, o)
 }
+
+// handleAdminInsights returns the business half of the Overview: revenue,
+// funnel, plan mix, upgrade leads and the attention queue.
+func (s *Server) handleAdminInsights(w http.ResponseWriter, r *http.Request) {
+	in, err := s.db.AdminInsights(r.Context())
+	if err != nil {
+		s.log.Error().Err(err).Msg("admin insights")
+		writeError(w, http.StatusInternalServerError, "failed to load insights")
+		return
+	}
+	writeJSON(w, http.StatusOK, in)
+}
