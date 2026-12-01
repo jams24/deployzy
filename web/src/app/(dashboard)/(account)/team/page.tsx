@@ -4,10 +4,12 @@
 // manage members and invites. Removing someone (or leaving) and deleting the
 // team confirm inline.
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
+import { mutate as revalidate } from "swr";
+import { useApi } from "@/lib/swr";
+import { useSession } from "@/lib/use-me";
 import { ArrowsLeftRightIcon, CheckIcon, CircleNotchIcon, ClockIcon, CopyIcon, CrownIcon, EnvelopeIcon, PaperPlaneTiltIcon, PlusIcon, ShieldIcon, SignOutIcon, TrashIcon, UserCircleIcon, UsersThreeIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
-import { api } from "@/lib/api";
 import { EmptyState, PageHeader, PanelHeader } from "@/components/dashboard/kit";
 import { inputCls, selectCls } from "@/components/dashboard/settings-kit";
 
@@ -65,13 +67,19 @@ function TeamMark({ name, size = "md" }: { name: string; size?: "sm" | "md" | "l
 }
 
 export default function TeamPage() {
-  const [teams, setTeams] = useState<Team[] | null>(null);
-  const [selId, setSelId] = useState<string>("");
-  const [detail, setDetail] = useState<TeamDetail | null>(null);
-  const [myId, setMyId] = useState("");
-  const [activeWorkspace, setActiveWorkspace] = useState<string | null>(null);
+  // Cached reads (shared SWR cache): coming back to this tab paints the last
+  // known teams instantly and refreshes in the background, instead of a blank
+  // reload every visit.
+  const { data: teamsData, error: teamsErr, mutate: mutateTeams } = useApi<Team[] | null>("/api/v1/teams");
+  const teams: Team[] | null = teamsData !== undefined ? (teamsData ?? []) : teamsErr ? [] : null;
+  const [picked, setSelId] = useState<string>("");
+  const selId = picked && teams?.some((t) => t.id === picked) ? picked : (teams?.[0]?.id || "");
+  const { data: detailRaw } = useApi<TeamDetail>(selId ? `/api/v1/teams/${selId}` : null);
+  // Defensive: the API used to send null for empty lists.
+  const detail: TeamDetail | null = detailRaw ? { ...detailRaw, members: detailRaw.members ?? [], invitations: detailRaw.invitations ?? [] } : null;
+  const myId = useSession().me?.id ?? "";
+  const [activeWorkspace] = useState<string | null>(() => (typeof window === "undefined" ? null : localStorage.getItem("sm_team_id")));
   const [err, setErr] = useState("");
-
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -83,34 +91,12 @@ export default function TeamPage() {
   const [deleteText, setDeleteText] = useState("");
 
   const loadTeams = useCallback(async (select?: string) => {
-    try {
-      const res = await fetch(`${API}/api/v1/teams`, { headers: headers() });
-      const list: Team[] = (res.ok ? await res.json() : null) ?? [];
-      setTeams(list);
-      setSelId((cur) => select || (cur && list.some((t) => t.id === cur) ? cur : list[0]?.id || ""));
-    } catch { setTeams([]); }
-  }, []);
+    await mutateTeams();
+    if (select) setSelId(select);
+  }, [mutateTeams]);
   const loadDetail = useCallback(async (id: string) => {
-    if (!id) { setDetail(null); return; }
-    try {
-      const res = await fetch(`${API}/api/v1/teams/${id}`, { headers: headers() });
-      if (res.ok) {
-        const d = await res.json();
-        // Defensive: the API used to send null for empty lists.
-        setDetail({ ...d, members: d.members ?? [], invitations: d.invitations ?? [] });
-      }
-    } catch { /* keep */ }
+    if (id) await revalidate(`/api/v1/teams/${id}`);
   }, []);
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      loadTeams();
-      setActiveWorkspace(localStorage.getItem("sm_team_id"));
-    }, 0);
-    api.getMe().then((u) => setMyId(u.id)).catch(() => {});
-    return () => clearTimeout(t);
-  }, [loadTeams]);
-  useEffect(() => { const t = setTimeout(() => loadDetail(selId), 0); return () => clearTimeout(t); }, [selId, loadDetail]);
 
   const run = async (fn: () => Promise<Response>, okMsg?: () => void) => {
     setErr("");
@@ -192,7 +178,7 @@ export default function TeamPage() {
   );
 
   return (
-    <div className="animate-fade-in-up">
+    <div>
       <PageHeader
         level={2}
         title="Teams"

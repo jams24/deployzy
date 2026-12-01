@@ -37,8 +37,8 @@ const PCT_TEXT: Record<Level, string> = {
 
 function NoCap({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-brand/10 px-2 text-[11.5px] font-medium text-[var(--dz-green-strong)] dark:text-brand", className)}>
-      <InfinityIcon className="h-3.5 w-3.5" /> No cap
+    <span className={cn("inline-flex h-[18px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-brand/10 px-1.5 text-[11px] font-medium text-[var(--dz-green-strong)] dark:text-brand", className)}>
+      <InfinityIcon className="h-3 w-3" /> No cap
     </span>
   );
 }
@@ -46,80 +46,56 @@ function NoCap({ className }: { className?: string }) {
 function Bar({ pct, used, delay }: { pct: number; used: number; delay: number }) {
   const lv = level(pct);
   return (
-    <div className="h-1 overflow-hidden rounded-full bg-foreground/[0.07]">
+    <div className="h-[3px] overflow-hidden rounded-full bg-foreground/[0.07]">
       <div
         className={cn("ov-grow h-full rounded-full", BAR[lv])}
-        style={{ width: `${Math.max(pct, used > 0 ? 3 : 0)}%`, animationDelay: `${delay}ms` }}
+        style={{ width: `${Math.max(pct, used > 0 ? 2 : 0)}%`, animationDelay: `${delay}ms` }}
       />
     </div>
   );
 }
 
-// One metered number for the month.
-function MonthCard({ icon: Icon, label, value, cap, pct, unlimited, delay }: {
-  icon: typeof GlobeSimpleIcon; label: string; value: string; cap: string; pct: number; unlimited: boolean; delay: number;
-}) {
-  const p = Math.min(100, Math.max(0, pct));
-  const lv = level(p);
-  return (
-    <div className="ov-rise surface flex flex-col rounded-[16px] p-4" style={{ animationDelay: `${delay}ms` }}>
-      <div className="flex items-center justify-between gap-2">
-        <p className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-muted-foreground">
-          <Icon className="dz-ico h-4 w-4 shrink-0" />
-          <span className="truncate">{label}</span>
-        </p>
-        {unlimited ? <NoCap /> : <span className={cn("text-[13px] font-semibold tabular-nums", PCT_TEXT[lv])}>{Math.round(p)}%</span>}
-      </div>
-      <p className="mt-3 text-[24px] font-semibold leading-none tracking-[-0.03em] tabular-nums">{value}</p>
-      <div className="mt-auto pt-4">
-        {unlimited ? (
-          <p className="text-[12.5px] text-muted-foreground">Unlimited on your plan</p>
-        ) : (
-          <>
-            <Bar pct={p} used={p > 0 ? 1 : 0} delay={delay + 120} />
-            <p className="mt-2 text-[12.5px] tabular-nums text-muted-foreground">of {cap}</p>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// One counted resource. max < 0 = unlimited, max = 0 = not on this plan.
-function ResourceTile({ icon: Icon, label, used, max, planName, quiet, i }: {
-  icon: typeof GlobeSimpleIcon; label: string; used: number; max: number; planName: string; quiet: boolean; i: number;
+// One usage line: label · bar · value. max < 0 = no cap, max = 0 = not on plan.
+function UsageRow({ icon: Icon, label, value, used, max, capLabel, planName, i }: {
+  icon: typeof GlobeSimpleIcon; label: string; value: string; used: number; max: number;
+  capLabel?: string; planName: string; i: number;
 }) {
   const unl = max < 0;
   const locked = max === 0 && used === 0;
-  const pct = unl || max <= 0 ? 0 : Math.min(100, Math.round((used / max) * 100));
+  const pct = unl || max <= 0 ? 0 : Math.min(100, (used / max) * 100);
   const lv = level(pct);
   return (
-    <div className="flex flex-col gap-3 bg-card p-4">
-      <p className={cn("flex items-center gap-1.5 text-[13px] font-medium", locked ? "text-muted-foreground/70" : "text-muted-foreground")}>
-        <Icon className="dz-ico h-4 w-4 shrink-0" />
+    <li className="grid bg-card grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-4 py-2.5 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto]">
+      <span className={cn("flex min-w-0 items-center gap-2 text-[13px]", locked ? "text-muted-foreground/70" : "text-foreground/85")}>
+        <Icon className="dz-ico h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span className="truncate">{label}</span>
-      </p>
-      {locked ? (
-        <p className="mt-auto flex items-center gap-1.5 text-[13px] text-muted-foreground/80">
-          <LockSimpleIcon className="h-3.5 w-3.5" /> Not on {planName}
-        </p>
-      ) : (
-        <>
-          <p className="flex items-baseline gap-1.5">
-            <span className={cn("text-[20px] font-semibold leading-none tracking-[-0.025em] tabular-nums", lv === "hot" && !unl && "text-red-600 dark:text-red-400")}>
-              {used.toLocaleString()}
-            </span>
-            <span className="text-[13px] tabular-nums text-muted-foreground">{unl ? "used" : `of ${max.toLocaleString()}`}</span>
-          </p>
-          {/* When the whole account is uncapped the section header says so once;
-              repeating the badge on every tile is just noise. */}
-          {!(unl && quiet) && (
-            <div className="mt-auto">
-              {unl ? <NoCap className="h-5 px-1.5 text-[12px]" /> : <Bar pct={pct} used={used} delay={160 + i * 40} />}
-            </div>
-          )}
-        </>
-      )}
+      </span>
+      <span className="col-span-2 row-start-2 sm:col-span-1 sm:row-start-auto">
+        {locked || unl ? <span className="hidden sm:block" /> : <Bar pct={pct} used={used} delay={80 + i * 30} />}
+      </span>
+      <span className="col-start-2 row-start-1 flex items-center justify-end gap-2 whitespace-nowrap text-[12.5px] sm:col-start-auto sm:row-start-auto">
+        {locked ? (
+          <span className="flex items-center gap-1 text-muted-foreground/80"><LockSimpleIcon className="h-3 w-3" />Not on {planName}</span>
+        ) : (
+          <>
+            <span className={cn("figure font-medium tabular-nums", lv === "hot" && !unl && "text-red-600 dark:text-red-400")}>{value}</span>
+            {unl ? <NoCap /> : <span className="figure tabular-nums text-muted-foreground">/ {capLabel ?? max.toLocaleString()}</span>}
+            {!unl && <span className={cn("figure hidden w-9 text-right tabular-nums sm:inline", PCT_TEXT[lv])}>{Math.round(pct)}%</span>}
+          </>
+        )}
+      </span>
+    </li>
+  );
+}
+
+function Panel({ title, aside, children, delay }: { title: string; aside?: React.ReactNode; children: React.ReactNode; delay: number }) {
+  return (
+    <div className="ov-rise surface overflow-hidden rounded-[14px]" style={{ animationDelay: `${delay}ms` }}>
+      <div className="flex h-10 items-center justify-between gap-3 border-b border-[var(--dz-hairline)] px-4">
+        <p className="eyebrow">{title}</p>
+        {aside}
+      </div>
+      {children}
     </div>
   );
 }
@@ -169,78 +145,70 @@ export function UsageMeters({ usage, planName = "Free", onUpgrade }: { usage: Us
   ];
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-3">
       <DashMotion />
 
-      {/* This month */}
-      <div>
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <p className="eyebrow">This month</p>
-          <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><CalendarCheckIcon className="h-3.5 w-3.5" />Resets {resets}</span>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <MonthCard icon={WifiHighIcon} label="Bandwidth" value={fmtBytes(bwBytes)} cap={`${bwCapGB} GB`} unlimited={bwUnl}
-            pct={bwUnl ? 0 : (bwBytes / (bwCapGB * 1024 ** 3)) * 100} delay={0} />
-          <MonthCard icon={HammerIcon} label="Build minutes" value={`${buildUsed.toLocaleString()} min`} cap={`${buildCap.toLocaleString()} min`} unlimited={buildUnl}
-            pct={buildUnl ? 0 : (buildUsed / Math.max(1, buildCap)) * 100} delay={60} />
-          <MonthCard icon={DatabaseIcon} label="Largest database" value={fmtMB(dbMB)} cap={dbUnl ? "" : fmtMB(dbCap)} unlimited={dbUnl}
-            pct={dbUnl ? 0 : (dbMB / Math.max(1, dbCap)) * 100} delay={120} />
-        </div>
-      </div>
+      <Panel
+        title="This month"
+        delay={0}
+        aside={<span className="flex items-center gap-1.5 text-[12px] text-muted-foreground"><CalendarCheckIcon className="h-3.5 w-3.5" />Resets {resets}</span>}
+      >
+        <ul className="divide-y divide-[var(--dz-hairline)]">
+          <UsageRow i={0} icon={WifiHighIcon} label="Bandwidth" planName={planName}
+            value={fmtBytes(bwBytes)} used={bwBytes} max={bwUnl ? -1 : bwCapGB * 1024 ** 3} capLabel={`${bwCapGB} GB`} />
+          <UsageRow i={1} icon={HammerIcon} label="Build minutes" planName={planName}
+            value={`${buildUsed.toLocaleString()} min`} used={buildUsed} max={buildUnl ? -1 : Math.max(1, buildCap)} capLabel={`${buildCap.toLocaleString()} min`} />
+          <UsageRow i={2} icon={DatabaseIcon} label="Largest database" planName={planName}
+            value={fmtMB(dbMB)} used={dbMB} max={dbUnl ? -1 : Math.max(1, dbCap)} capLabel={fmtMB(dbCap)} />
+        </ul>
+      </Panel>
 
-      {/* Resources */}
-      <div className="ov-rise" style={{ animationDelay: "160ms" }}>
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <p className="eyebrow">Resources</p>
-          {unlimitedAll ? (
-            <NoCap />
-          ) : nearCap > 0 ? (
-            <span className="flex items-center gap-2.5 text-[13px]">
-              <span className="font-medium text-red-600 dark:text-red-400">{nearCap} at or near the limit</span>
-              {onUpgrade && (
-                <button type="button" onClick={onUpgrade} className="rounded-full bg-foreground px-2.5 py-1 text-[12.5px] font-medium text-background transition-opacity hover:opacity-85">
-                  Upgrade
-                </button>
-              )}
-            </span>
-          ) : null}
-        </div>
-        <div className="surface overflow-hidden rounded-[16px]">
-          <div className="grid grid-cols-2 gap-px bg-[var(--dz-hairline)] lg:grid-cols-4">
-            {meters.map((m, i) => <ResourceTile key={m.label} {...m} planName={planName} quiet={unlimitedAll} i={i} />)}
-          </div>
-        </div>
-      </div>
+      <Panel
+        title="Resources"
+        delay={60}
+        aside={unlimitedAll ? <NoCap /> : nearCap > 0 ? (
+          <span className="flex items-center gap-2 text-[12px]">
+            <span className="font-medium text-red-600 dark:text-red-400">{nearCap} near the limit</span>
+            {onUpgrade && (
+              <button type="button" onClick={onUpgrade} className="rounded-full bg-foreground px-2 py-0.5 text-[11.5px] font-medium text-background transition-opacity hover:opacity-85">Upgrade</button>
+            )}
+          </span>
+        ) : null}
+      >
+        <ul className="grid gap-px bg-[var(--dz-hairline)] lg:grid-cols-2">
+          {meters.map((m, i) => (
+            <UsageRow key={m.label} i={i + 3} icon={m.icon} label={m.label} planName={planName}
+              value={m.used.toLocaleString()} used={m.used} max={m.max} />
+          ))}
+        </ul>
+      </Panel>
 
-      {/* Per project + features */}
-      <div className="ov-rise grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" style={{ animationDelay: "220ms" }}>
-        <div className="surface rounded-[16px] p-4 sm:p-5">
-          <p className="eyebrow">Per project</p>
-          <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4">
+      <div className="ov-rise grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]" style={{ animationDelay: "120ms" }}>
+        <Panel title="Per project" delay={0}>
+          <dl className="divide-y divide-[var(--dz-hairline)]">
             {caps.map((c) => (
-              <div key={c.label} className="min-w-0">
-                <dt className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><c.icon className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{c.label}</span></dt>
-                <dd className="mt-1 text-[15px] font-semibold tracking-tight tabular-nums">{c.value}</dd>
+              <div key={c.label} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[13px]">
+                <dt className="flex min-w-0 items-center gap-2 text-foreground/85"><c.icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /><span className="truncate">{c.label}</span></dt>
+                <dd className="figure text-[12.5px] font-medium tabular-nums">{c.value}</dd>
               </div>
             ))}
           </dl>
-        </div>
-        <div className="surface rounded-[16px] p-4 sm:p-5">
-          <p className="eyebrow">Included features</p>
-          <ul className="mt-4 grid grid-cols-1 gap-x-4 gap-y-2.5 min-[420px]:grid-cols-2">
+        </Panel>
+        <Panel title="Included features" delay={0}>
+          <ul className="grid grid-cols-1 gap-x-4 gap-y-2 px-4 py-3 min-[420px]:grid-cols-2">
             {flags.map(([label, on]) => {
               const yes = on || unlimitedAll;
               return (
-                <li key={label} className={cn("flex items-center gap-2 text-[13px]", yes ? "text-foreground" : "text-muted-foreground/70")}>
-                  <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full", yes ? "bg-brand/15 text-[var(--dz-green-strong)] dark:text-brand" : "bg-foreground/[0.05]")}>
-                    {yes ? <CheckIcon className="h-3 w-3" /> : <LockSimpleIcon className="h-2.5 w-2.5" />}
-                  </span>
+                <li key={label} className={cn("flex items-center gap-2 text-[13px]", yes ? "text-foreground/85" : "text-muted-foreground/60")}>
+                  {yes
+                    ? <CheckIcon weight="bold" className="h-3.5 w-3.5 shrink-0 text-[var(--dz-green-strong)] dark:text-brand" />
+                    : <LockSimpleIcon className="h-3.5 w-3.5 shrink-0" />}
                   <span className="truncate">{label}</span>
                 </li>
               );
             })}
           </ul>
-        </div>
+        </Panel>
       </div>
     </section>
   );

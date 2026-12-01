@@ -4,10 +4,11 @@
 // crashes, always on) and Telegram (linked through the bot, with per-alert
 // switches). While a link code is open the page checks the connection itself.
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { ArrowsClockwiseIcon, ArrowUpRightIcon, BellSimpleIcon, CheckIcon, CircleNotchIcon, CopyIcon, EnvelopeIcon, LinkBreakIcon, PaperPlaneTiltIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/use-me";
+import { useApi } from "@/lib/swr";
 import { PageHeader } from "@/components/dashboard/kit";
 import { SettingRow, SettingsSection, Switch } from "@/components/dashboard/settings-kit";
 
@@ -60,40 +61,25 @@ function ChannelIcon({ children, color }: { children: ReactNode; color?: string 
 
 export default function NotificationsPage() {
   const { me, isAdmin } = useSession();
-  const [status, setStatus] = useState<TelegramStatus | null>(null);
   const [linkData, setLinkData] = useState<LinkData | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Cached read; while a link code is out it re-checks every 4s so the page
+  // flips to "connected" on its own after the user taps Start in Telegram.
+  const { data: statusData, error: statusErr, mutate: mutateStatus } = useApi<TelegramStatus>("/api/v1/telegram/status", {
+    refreshInterval: (latest) => (linkData && !latest?.connected ? 4000 : 0),
+  });
+  const status = statusData ?? null;
+  const loading = statusData === undefined && !statusErr;
+  const setStatus = (next: TelegramStatus | null | ((p: TelegramStatus | null) => TelegramStatus | null)) => {
+    const v = typeof next === "function" ? next(status) : next;
+    if (v) mutateStatus(v, { revalidate: false });
+  };
   const [linking, setLinking] = useState(false);
   const [checking, setChecking] = useState(false);
   const [confirmUnlink, setConfirmUnlink] = useState(false);
   const [copied, setCopied] = useState(false);
   const [err, setErr] = useState("");
 
-  const loadStatus = useCallback(async () => {
-    try {
-      const res = await fetch(`${API}/api/v1/telegram/status`, { headers: headers() });
-      if (res.ok) {
-        const s: TelegramStatus = await res.json();
-        setStatus(s);
-        if (s.connected) setLinkData(null);
-      }
-    } catch {}
-    setLoading(false);
-  }, []);
-
-  // Deferred so the mount effect doesn't synchronously trigger a setState.
-  useEffect(() => {
-    const t = setTimeout(() => loadStatus(), 0);
-    return () => clearTimeout(t);
-  }, [loadStatus]);
-
-  // While a link code is out, check every 4s so the page flips to "connected"
-  // on its own after the user taps Start in Telegram.
-  useEffect(() => {
-    if (!linkData) return;
-    const t = setInterval(loadStatus, 4000);
-    return () => clearInterval(t);
-  }, [linkData, loadStatus]);
+  const loadStatus = useCallback(async () => { await mutateStatus(); }, [mutateStatus]);
 
   async function generateLink() {
     setLinking(true); setErr("");
@@ -137,7 +123,7 @@ export default function NotificationsPage() {
   const onCount = prefs.filter((p) => status?.[p.key]).length;
 
   return (
-    <div className="animate-fade-in-up">
+    <div>
       <PageHeader
         level={2}
         title="Notifications"

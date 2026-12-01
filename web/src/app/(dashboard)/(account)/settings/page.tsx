@@ -10,6 +10,7 @@ import { useTheme } from "next-themes";
 import { ArrowRightIcon, BellSimpleIcon, CalendarBlankIcon, CheckIcon, CircleNotchIcon, CopyIcon, CrownIcon, EnvelopeIcon, EyeIcon, EyeSlashIcon, KeyIcon, MonitorIcon, MoonIcon, PaletteIcon, SealCheckIcon, ShieldIcon, SunIcon, TerminalWindowIcon, UserIcon, WarningIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { api, type User } from "@/lib/api";
+import { useApi } from "@/lib/swr";
 import {
   Field, FooterNote, SettingsSection, inputCls, type Note,
 } from "@/components/dashboard/settings-kit";
@@ -53,11 +54,18 @@ export default function SettingsPage() {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
-  const [limits, setLimits] = useState<Limits | null>(null);
-  const [keyCount, setKeyCount] = useState<number | null>(null);
+  // Cached reads: revisiting Profile paints instantly from the shared cache.
+  const { data: userData, mutate: mutateUser } = useApi<User>("/api/v1/users/me");
+  const user = userData ?? null;
+  const { data: limitsData } = useApi<Limits>("/api/v1/users/me/limits");
+  const limits = limitsData ?? null;
+  const { data: keysData } = useApi<unknown>("/api/v1/api-keys");
+  const keyCount = Array.isArray(keysData) ? keysData.length
+    : Array.isArray((keysData as { keys?: unknown[] } | undefined)?.keys) ? (keysData as { keys: unknown[] }).keys.length : null;
 
-  const [name, setName] = useState("");
+  // The name field follows the saved name until the user edits it.
+  const [nameDraft, setName] = useState<string | null>(null);
+  const name = nameDraft ?? user?.name ?? "";
   const [saving, setSaving] = useState(false);
   const [profileNote, setProfileNote] = useState<Note>(null);
 
@@ -72,10 +80,6 @@ export default function SettingsPage() {
 
   useEffect(() => {
     const t = setTimeout(() => setMounted(true), 0);
-    api.getMe().then((u) => { setUser(u); setName(u.name); }).catch(() => {});
-    fetch(`${API}/api/v1/users/me/limits`, { headers: headers() }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setLimits(d)).catch(() => {});
-    fetch(`${API}/api/v1/api-keys`, { headers: headers() }).then((r) => (r.ok ? r.json() : null))
-      .then((d) => setKeyCount(Array.isArray(d) ? d.length : Array.isArray(d?.keys) ? d.keys.length : null)).catch(() => {});
     return () => clearTimeout(t);
   }, []);
 
@@ -85,7 +89,7 @@ export default function SettingsPage() {
     setSaving(true); setProfileNote(null);
     try {
       const u = await api.updateProfile(name.trim());
-      setUser(u); setName(u.name); setProfileNote({ kind: "ok", text: "Saved" });
+      mutateUser(u, { revalidate: false }); setName(null); setProfileNote({ kind: "ok", text: "Saved" });
     } catch { setProfileNote({ kind: "err", text: "Couldn't save your name." }); }
     setSaving(false);
   }
@@ -122,7 +126,7 @@ export default function SettingsPage() {
   const pwStrength = pwNew.length === 0 ? 0 : pwNew.length < 8 ? 1 : (/[A-Z]/.test(pwNew) && /[0-9]/.test(pwNew) && pwNew.length >= 12) ? 3 : 2;
 
   return (
-    <div className="animate-fade-in-up">
+    <div>
       {/* Identity: a quiet row, not a hero card */}
       <div className="flex items-center gap-3.5">
         <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-[15px] font-semibold text-foreground/75 ring-1 ring-inset ring-[var(--dz-hairline)] dark:bg-white/[0.07]">{initials}</span>

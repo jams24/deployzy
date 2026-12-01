@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { CheckIcon, CircleNotchIcon, CopyIcon, EyeIcon, EyeSlashIcon, type Icon as PhosphorIcon, KeyIcon, PlusIcon, RocketLaunchIcon, ShieldCheckIcon, SparkleIcon, TerminalWindowIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { api, type ApiKey } from "@/lib/api";
+import { useApi } from "@/lib/swr";
 import { EmptyState, PageHeader, PanelHeader } from "@/components/dashboard/kit";
 import { FooterNote, SettingsSection, inputCls, monoInputCls, selectCls, type Note } from "@/components/dashboard/settings-kit";
 
@@ -215,45 +216,28 @@ interface ByokProvider { id: string; label: string; key_hint: string }
 interface ByokKey { provider: string; preview: string; updated_at: string }
 
 export default function ApiKeysPage() {
-  const [keys, setKeys] = useState<ApiKey[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Cached reads: revisiting this tab paints instantly from the shared cache.
+  const { data: keysData, error: keysErr, mutate: mutateKeys } = useApi<ApiKey[] | null>("/api/v1/api-keys");
+  const keys: ApiKey[] = keysData ?? [];
+  const loading = keysData === undefined && !keysErr;
   const [creating, setCreating] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
 
   // ── Bring-your-own AI key (BYOK) ──
-  const [byokProviders, setByokProviders] = useState<ByokProvider[]>([]);
-  const [byokKeys, setByokKeys] = useState<ByokKey[]>([]);
-  const [byokMetering, setByokMetering] = useState(false);
-  const [byokProvider, setByokProvider] = useState("anthropic");
+  const { data: byok, mutate: mutateByok } = useApi<{ providers?: ByokProvider[]; keys?: ByokKey[]; metering_on?: boolean }>("/api/v1/ai/keys");
+  const byokProviders = byok?.providers ?? [];
+  const byokKeys = byok?.keys ?? [];
+  const byokMetering = !!byok?.metering_on;
+  const [byokPick, setByokProvider] = useState("");
+  const byokProvider = byokPick || byokProviders[0]?.id || "anthropic";
   const [byokInput, setByokInput] = useState("");
   const [byokShow, setByokShow] = useState(false);
   const [byokSaving, setByokSaving] = useState(false);
   const [byokNote, setByokNote] = useState<Note>(null);
 
-  const load = useCallback(async () => {
-    try { setKeys(await api.listApiKeys()); } catch { /* not signed in */ }
-    setLoading(false);
-  }, []);
-
-  const loadByok = useCallback(async () => {
-    try {
-      const res = await fetch(`${API}/api/v1/ai/keys`, { headers: authHeaders() });
-      if (res.ok) {
-        const d = await res.json();
-        setByokProviders(d.providers || []);
-        setByokKeys(d.keys || []);
-        setByokMetering(!!d.metering_on);
-        if (d.providers?.[0]) setByokProvider((p) => p || d.providers[0].id);
-      }
-    } catch {}
-  }, []);
-
-  // Deferred so the mount effect doesn't synchronously trigger a setState.
-  useEffect(() => {
-    const t = setTimeout(() => { load(); loadByok(); }, 0);
-    return () => clearTimeout(t);
-  }, [load, loadByok]);
+  const load = useCallback(async () => { await mutateKeys(); }, [mutateKeys]);
+  const loadByok = useCallback(async () => { await mutateByok(); }, [mutateByok]);
 
   async function revoke(id: string) {
     setRevoking(id);
@@ -290,7 +274,7 @@ export default function ApiKeysPage() {
   );
 
   return (
-    <div className="animate-fade-in-up">
+    <div>
       {creating && <CreateKeySheet onClose={() => setCreating(false)} onCreated={load} />}
 
       <PageHeader

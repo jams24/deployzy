@@ -23,9 +23,9 @@ const FALLBACK_CHIPS = ["bg-amber-500", "bg-violet-500", "bg-rose-500"];
 function Stat({ label, value, sub, live }: { label: string; value: string; sub?: string; live?: boolean }) {
   return (
     <div className="min-w-0 bg-card p-3.5 sm:p-4">
-      <p className="truncate text-[13px] text-muted-foreground">{label}</p>
-      <p className={cn("mt-1.5 text-[17px] font-semibold leading-none tracking-tight tabular-nums transition-colors", live && "text-[var(--dz-green-strong)] dark:text-brand")}>{value}</p>
-      {sub && <p className="mt-1.5 truncate text-[12.5px] text-muted-foreground">{sub}</p>}
+      <p className="truncate text-[12.5px] text-muted-foreground">{label}</p>
+      <p className={cn("figure mt-1.5 text-[15px] font-semibold leading-none tabular-nums transition-colors", live && "text-[var(--dz-green-strong)] dark:text-brand")}>{value}</p>
+      {sub && <p className="mt-1.5 truncate text-[12px] text-muted-foreground">{sub}</p>}
     </div>
   );
 }
@@ -76,15 +76,15 @@ export function CreditsOverview({ data, pulse }: { data: CreditsResp; pulse: boo
       </div>
 
       {/* Balance + rolling totals */}
-      <section className="surface overflow-hidden rounded-[16px]">
+      <section className="surface overflow-hidden rounded-[14px]">
         <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-end sm:justify-between sm:p-5">
           <div className="flex items-start gap-3.5">
-            <span aria-hidden className="dz-ico-tint flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-brand/[0.12] text-[var(--dz-green-strong)] dark:text-brand">
+            <span aria-hidden className="dz-ico-tint flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand/[0.12] text-[var(--dz-green-strong)] dark:text-brand">
               <WalletIcon weight="duotone" className="h-5 w-5" />
             </span>
             <div className="min-w-0">
               <p className="text-[13px] text-muted-foreground">{unlimited ? "Balance" : "Available balance"}</p>
-              <p className="mt-1 text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums">
+              <p className="figure mt-1 text-[20px] font-semibold leading-none tabular-nums">
                 {unlimited ? "Unlimited" : usd(st.available)}
               </p>
               <p className="mt-2 max-w-sm text-[13px] leading-snug text-muted-foreground">{note}</p>
@@ -123,9 +123,9 @@ export function CreditsOverview({ data, pulse }: { data: CreditsResp; pulse: boo
 
       {/* Chart + product split */}
       <div className="grid gap-3 lg:grid-cols-5">
-        <section className="surface overflow-hidden rounded-[16px] lg:col-span-3">
+        <section className="surface overflow-hidden rounded-[14px] lg:col-span-3">
           <div className="flex items-center justify-between gap-3 px-4 pt-4 sm:px-5 sm:pt-5">
-            <p className="flex items-center gap-2 text-[14px] font-semibold tracking-tight">
+            <p className="flex items-center gap-2 text-[13px] font-semibold tracking-tight">
               <TrendUpIcon className="h-4 w-4 text-muted-foreground" /> Daily spend
             </p>
             <span className="text-[13px] tabular-nums text-muted-foreground">{usd(windowTotal)} in {days} days</span>
@@ -146,14 +146,14 @@ export function CreditsOverview({ data, pulse }: { data: CreditsResp; pulse: boo
                       )}
                       style={{ height: d.credits > 0 ? `${h}%` : "3px" }}
                     />
-                    <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[12.5px] font-medium text-background tabular-nums shadow-md group-hover:block">
+                    <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[12px] font-medium text-background tabular-nums shadow-md group-hover:block">
                       {dayLabel(d.day)} · {usd(d.credits)}
                     </div>
                   </div>
                 );
               })}
             </div>
-            <div className="mt-2 flex justify-between text-[12.5px] tabular-nums text-muted-foreground/80">
+            <div className="mt-2 flex justify-between text-[12px] tabular-nums text-muted-foreground/80">
               <span>{dayLabel(trend[0]?.day ?? "")}</span>
               <span className="hidden min-[420px]:inline">{dayLabel(trend[Math.floor(trend.length / 2)]?.day ?? "")}</span>
               <span>Today</span>
@@ -168,9 +168,9 @@ export function CreditsOverview({ data, pulse }: { data: CreditsResp; pulse: boo
           </div>
         </section>
 
-        <section className="surface overflow-hidden rounded-[16px] lg:col-span-2">
+        <section className="surface overflow-hidden rounded-[14px] lg:col-span-2">
           <div className="flex items-center justify-between gap-3 px-4 pt-4 sm:px-5 sm:pt-5">
-            <p className="text-[14px] font-semibold tracking-tight">By product</p>
+            <p className="text-[13px] font-semibold tracking-tight">By product</p>
             <span className="text-[13px] text-muted-foreground">{days} days</span>
           </div>
           <div className="p-4 sm:p-5">
@@ -200,10 +200,10 @@ export function CreditsOverview({ data, pulse }: { data: CreditsResp; pulse: boo
                         <span className={cn("h-2 w-2 shrink-0 rounded-full", chip)} />
                         <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[14px] font-medium">{p.label}</span>
-                          <span className="block text-[12.5px] tabular-nums text-muted-foreground">{fmtInt(p.count)} call{p.count === 1 ? "" : "s"} · {pct}%</span>
+                          <span className="block truncate text-[13px] font-medium">{p.label}</span>
+                          <span className="block text-[12px] tabular-nums text-muted-foreground">{fmtInt(p.count)} call{p.count === 1 ? "" : "s"} · {pct}%</span>
                         </span>
-                        <span className="text-[14px] font-semibold tabular-nums">{usd(p.credits)}</span>
+                        <span className="figure text-[12px] font-semibold tabular-nums">{usd(p.credits)}</span>
                       </li>
                     );
                   })}
@@ -221,7 +221,7 @@ export function CreditsOverview({ data, pulse }: { data: CreditsResp; pulse: boo
 
 export function CreditsOverviewSkeleton() {
   return (
-    <section className="surface animate-pulse overflow-hidden rounded-[16px] p-5">
+    <section className="surface animate-pulse overflow-hidden rounded-[14px] p-5">
       <div className="flex items-start gap-3.5">
         <div className="h-11 w-11 rounded-2xl bg-muted" />
         <div className="flex-1 space-y-2.5">

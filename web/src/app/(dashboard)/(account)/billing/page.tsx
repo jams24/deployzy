@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowSquareOutIcon, CircleNotchIcon, ConfettiIcon, CrownIcon, GaugeIcon, ReceiptIcon, RocketLaunchIcon, WarningIcon } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -17,6 +17,8 @@ import { CreditsOverview, CreditsOverviewSkeleton } from "@/components/billing/c
 import { Invoices, CreditsLedger } from "@/components/billing/billing-activity";
 import { PlansGrid } from "@/components/billing/plans-grid";
 import { refreshSession } from "@/lib/use-me";
+import useSWR from "swr";
+import { useApi } from "@/lib/swr";
 import { CheckoutSheet, type CryptoPending } from "@/components/billing/checkout-sheet";
 import { isPaidPlan, type PaidPlan } from "@/lib/upgrade";
 
@@ -103,15 +105,35 @@ const FALLBACK_PLAN_CARDS: PlanCardData[] = [
 ];
 
 export default function BillingPage() {
-  const [status, setStatus] = useState<BillingStatus | null>(null);
-  const [usage, setUsage] = useState<UsageResponse | null>(null);
-  const [livePlanCards, setLivePlanCards] = useState<PlanCardData[] | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Cached reads (shared SWR cache): switching back to Billing paints the
+  // last-known numbers instantly and refreshes in the background.
+  const { data: statusData, mutate: mutateStatus } = useApi<BillingStatus>("/api/v1/billing/status");
+  const { data: usageData, error: usageErr, mutate: mutateUsage } = useApi<UsageResponse>("/api/v1/users/me/limits");
+  const status = statusData ?? null;
+  const usage = usageData ?? null;
+  const loading = usageData === undefined && !usageErr;
+  // Live plan cards from plan_limits (reflect admin edits without redeploy).
+  const { data: livePlanCards } = useSWR("plan-cards", async () => {
+    const cards = await fetchPlanCards();
+    return cards ? cards.map((c): PlanCardData => ({ id: c.id, name: c.name, price: c.price, tagline: c.tagline, features: c.features })) : null;
+  });
 
-  // AI credits — polled so spend lands without a refresh.
-  const [credits, setCredits] = useState<CreditsResp | null>(null);
+  // AI credits — polled so spend lands without a refresh; a rise in today's
+  // spend pulses the balance.
   const [pulse, setPulse] = useState(false);
   const prevSpend = useRef<number | null>(null);
+  const { data: creditsData } = useApi<CreditsResp>("/api/v1/ai/credits?days=30", {
+    refreshInterval: 20000,
+    onSuccess: (d) => {
+      const spent = d.usage?.spent_today ?? 0;
+      if (prevSpend.current !== null && spent > prevSpend.current) {
+        setPulse(true);
+        setTimeout(() => setPulse(false), 1500);
+      }
+      prevSpend.current = spent;
+    },
+  });
+  const credits = creditsData ?? null;
 
   // Checkout flow: the sheet collects the pay method and starts checkout.
   const [sheet, setSheet] = useState<{ plan: PaidPlan; renew: boolean } | null>(null);
@@ -136,33 +158,10 @@ export default function BillingPage() {
     window.history.replaceState({}, "", url);
   }
 
-  async function loadStatus() {
-    try {
-      const [sRes, uRes] = await Promise.all([
-        fetch(`${API}/api/v1/billing/status`, { headers: authHeaders() }),
-        fetch(`${API}/api/v1/users/me/limits`, { headers: authHeaders() }),
-      ]);
-      if (sRes.ok) setStatus(await sRes.json());
-      if (uRes.ok) setUsage(await uRes.json());
-    } catch {}
-    setLoading(false);
+  function loadStatus() {
+    mutateStatus();
+    mutateUsage();
   }
-
-  const loadCredits = useCallback(async () => {
-    try {
-      const res = await fetch(`${API}/api/v1/ai/credits?days=30`, { headers: authHeaders() });
-      if (res.ok) {
-        const d: CreditsResp = await res.json();
-        const s = d.usage?.spent_today ?? 0;
-        if (prevSpend.current !== null && s > prevSpend.current) {
-          setPulse(true);
-          setTimeout(() => setPulse(false), 1500);
-        }
-        prevSpend.current = s;
-        setCredits(d);
-      }
-    } catch { /* ignore */ }
-  }, []);
 
   // Crypto checkout started in a new tab: keep this page waiting on the
   // webhook. (Card checkout redirects this tab and comes back with
@@ -221,18 +220,10 @@ export default function BillingPage() {
       window.history.replaceState({}, "", url);
     }
 
-    loadStatus();
-    loadCredits();
-    const creditsPoll = setInterval(loadCredits, 20000);
-    // Live plan cards from plan_limits (reflect admin edits without redeploy).
-    fetchPlanCards().then((cards) => {
-      if (cards) setLivePlanCards(cards.map((c) => ({ id: c.id, name: c.name, price: c.price, tagline: c.tagline, features: c.features })));
-    });
     return () => {
-      clearInterval(creditsPoll);
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [loadCredits]);
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -359,7 +350,7 @@ export default function BillingPage() {
   }
 
   return (
-    <div className="animate-fade-in-up">
+    <div>
       <DashMotion />
 
       {sheet && (() => {
