@@ -126,20 +126,13 @@ func (s *Server) dispatchFeedback(id int64, email, msg, pageURL string, nFiles i
 	}
 
 	if s.emailSvc != nil {
-		attLine := ""
+		rows := [][2]string{{"Report", fmt.Sprintf("#%d", id)}, {"From", email}, {"Page", orDash(pageURL)}}
 		if nFiles > 0 {
-			attLine = fmt.Sprintf("<p style=\"color:#64748b\">%d attachment(s) — view in the admin Feedback tab.</p>", nFiles)
+			rows = append(rows, [2]string{"Attachments", fmt.Sprintf("%d (in the admin Feedback tab)", nFiles)})
 		}
-		html := fmt.Sprintf(
-			`<p><strong>New problem report</strong> (#%d)</p>
-			 <p><strong>From:</strong> %s</p>
-			 <p><strong>Page:</strong> %s</p>
-			 <p style="white-space:pre-wrap;border-left:3px solid #e2e8f0;padding-left:12px;color:#0f172a">%s</p>
-			 %s
-			 <p><a href="https://deployzy.com/admin?tab=feedback">Open the Feedback tab →</a></p>`,
-			id, htmlEscapeSafe(email), htmlEscapeSafe(orDash(pageURL)), htmlEscapeSafe(msg), attLine)
+		html := notify.InternalAlertEmail("New problem report", rows, msg, "Open the Feedback tab", notify.AppURL+"/admin?tab=feedback")
 		subject := fmt.Sprintf("[Deployzy] Problem report #%d from %s", id, email)
-		if err := s.emailSvc.SendOne("support@deployzy.com", subject, notify.BroadcastEmail(subject, html)); err != nil {
+		if err := s.emailSvc.SendOne("support@deployzy.com", subject, html); err != nil {
 			s.log.Error().Err(err).Msg("email support of feedback")
 		}
 	}

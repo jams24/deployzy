@@ -47,13 +47,12 @@ func (s *Server) handleSubmitAbuseReport(w http.ResponseWriter, r *http.Request)
 	// Notify the team so takedown is fast (best-effort).
 	if s.emailSvc != nil {
 		go func(rep db.AbuseReport) {
-			body := "<p><strong>New abuse report</strong></p>" +
-				"<p>Category: " + htmlEscapeSafe(rep.Category) + "<br>" +
-				"URL: " + htmlEscapeSafe(rep.TargetURL) + "<br>" +
-				"Reporter: " + htmlEscapeSafe(rep.ReporterEmail) + " (" + htmlEscapeSafe(rep.ReporterIP) + ")</p>" +
-				"<p>" + htmlEscapeSafe(rep.Details) + "</p>" +
-				"<p>Triage in the admin console → Abuse Reports tab (https://deployzy.com/admin).</p>"
-			_ = s.emailSvc.SendOne("support@deployzy.com", "⚠️ Abuse report: "+rep.Category, body)
+			body := notify.InternalAlertEmail("New abuse report", [][2]string{
+				{"Category", rep.Category},
+				{"URL", rep.TargetURL},
+				{"Reporter", rep.ReporterEmail + " (" + rep.ReporterIP + ")"},
+			}, rep.Details, "Triage in admin", notify.AppURL+"/admin?tab=abuse")
+			_ = s.emailSvc.SendOne("support@deployzy.com", "Abuse report: "+rep.Category, body)
 		}(*rep)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "received"})

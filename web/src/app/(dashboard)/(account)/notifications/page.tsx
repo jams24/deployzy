@@ -1,8 +1,9 @@
 "use client";
 
-// Notifications — where Deployzy reaches you. Email (deploy failures and
-// crashes, always on) and Telegram (linked through the bot, with per-alert
-// switches). While a link code is open the page checks the connection itself.
+// Notifications — where Deployzy reaches you. Email (per-category switches;
+// security and billing mail is always sent) and Telegram (linked through the
+// bot, with per-alert switches). While a link code is open the page checks the
+// connection itself.
 
 import { useCallback, useState, type ReactNode } from "react";
 import { ArrowsClockwiseIcon, ArrowUpRightIcon, BellSimpleIcon, CheckIcon, CircleNotchIcon, CopyIcon, EnvelopeIcon, LinkBreakIcon, PaperPlaneTiltIcon } from "@phosphor-icons/react";
@@ -28,6 +29,13 @@ interface TelegramStatus {
 type PrefKey = Exclude<keyof TelegramStatus, "connected" | "username" | "first_name">;
 
 interface LinkData { code: string; bot_url: string; bot_name: string }
+
+type EmailPrefs = Record<"deploy_failed" | "repo_alerts" | "product_updates", boolean>;
+const EMAIL_PREFS: { key: keyof EmailPrefs; label: string; desc: string }[] = [
+  { key: "deploy_failed", label: "Failed deploys and crashes", desc: "When a new version doesn’t go live, or a running app stops." },
+  { key: "repo_alerts", label: "New GitHub repositories", desc: "A one-click deploy link when you create a repo. At most one a day." },
+  { key: "product_updates", label: "Product updates", desc: "Occasional news about new features. No more than a few a month." },
+];
 
 const headers = () => ({
   Authorization: `Bearer ${typeof window !== "undefined" ? localStorage.getItem("sm_token") : ""}`,
@@ -64,6 +72,20 @@ export default function NotificationsPage() {
   const [linkData, setLinkData] = useState<LinkData | null>(null);
   // Cached read; while a link code is out it re-checks every 4s so the page
   // flips to "connected" on its own after the user taps Start in Telegram.
+  // Email categories (cached; optimistic toggle, reverted if the save fails).
+  const { data: emailPrefs, mutate: mutateEmailPrefs } = useApi<EmailPrefs>("/api/v1/users/me/email-prefs");
+  async function updateEmailPref(key: keyof EmailPrefs, value: boolean) {
+    const before = emailPrefs;
+    if (before) mutateEmailPrefs({ ...before, [key]: value }, { revalidate: false });
+    try {
+      const res = await fetch(`${API}/api/v1/users/me/email-prefs`, { method: "PUT", headers: headers(), body: JSON.stringify({ [key]: value }) });
+      if (!res.ok) throw new Error();
+      mutateEmailPrefs(await res.json(), { revalidate: false });
+    } catch {
+      if (before) mutateEmailPrefs(before, { revalidate: false });
+    }
+  }
+
   const { data: statusData, error: statusErr, mutate: mutateStatus } = useApi<TelegramStatus>("/api/v1/telegram/status", {
     refreshInterval: (latest) => (linkData && !latest?.connected ? 4000 : 0),
   });
@@ -142,11 +164,11 @@ export default function NotificationsPage() {
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <p className="text-[14px] font-medium">Email</p>
                     <span className="inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
-                      <CheckIcon className="h-3 w-3" /> Always on
+                      <CheckIcon className="h-3 w-3" /> Connected
                     </span>
                   </div>
                   <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground [overflow-wrap:anywhere]">
-                    Failed deploys and crashes go to {me?.email ? <span className="text-foreground">{me.email}</span> : "your account email"}.
+                    Emails go to {me?.email ? <span className="text-foreground">{me.email}</span> : "your account email"}. Choose which below.
                   </p>
                 </div>
               </div>
@@ -233,6 +255,24 @@ export default function NotificationsPage() {
                   </ol>
                 )}
               </div>
+            </div>
+          </SettingsSection>
+
+          {/* Email categories */}
+          <SettingsSection
+            icon={EnvelopeIcon}
+            title="Email"
+            description="Security, billing and sign-in emails are always sent."
+          >
+            <div className="divide-y divide-[var(--dz-hairline)]">
+              {EMAIL_PREFS.map((p) => (
+                <SettingRow
+                  key={p.key}
+                  title={p.label}
+                  description={p.desc}
+                  control={<Switch checked={emailPrefs ? emailPrefs[p.key] !== false : false} disabled={!emailPrefs} onChange={(v) => updateEmailPref(p.key, v)} label={p.label} />}
+                />
+              ))}
             </div>
           </SettingsSection>
 

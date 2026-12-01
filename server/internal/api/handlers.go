@@ -155,7 +155,7 @@ func (s *Server) issueCredentials(w http.ResponseWriter, r *http.Request, user *
 	// Send welcome email asynchronously so it never blocks the response.
 	if s.emailSvc != nil {
 		go func(email, name string) {
-			if err := s.emailSvc.SendOne(email, "Welcome to Deployzy 🚀", notify.WelcomeEmail(name)); err != nil {
+			if err := s.emailSvc.SendOne(email, "Welcome to Deployzy", notify.WelcomeEmail(name)); err != nil {
 				s.log.Warn().Err(err).Str("email", email).Msg("failed to send welcome email")
 			}
 		}(user.Email, user.Name)
@@ -842,11 +842,9 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.emailSvc != nil {
-		go func(to string) {
-			body := `<p style="margin:0 0 12px;font-size:16px;color:#ffffff;font-weight:600;">Your password was changed</p>
-<p style="margin:0;font-size:14px;color:#888888;line-height:1.6;">The password for your Deployzy account was just changed. If this was you, there's nothing else to do. If it wasn't, contact <a href="mailto:support@deployzy.com" style="color:#a5b4fc;">support@deployzy.com</a> right away.</p>`
-			_ = s.emailSvc.SendOne(to, "Your Deployzy password was changed", notify.SecurityNoticeEmail(body))
-		}(user.Email)
+		go func(to, name string) {
+			_ = s.emailSvc.SendOne(to, "Your Deployzy password was changed", notify.PasswordChangedEmail(name))
+		}(user.Email, user.Name)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})
 }

@@ -73,6 +73,15 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 		log:                 log.With().Str("component", "api").Logger(),
 	}
 
+	// Optional emails sent by the deploy engine get signed unsubscribe links.
+	if deployEngine != nil {
+		deployEngine.UnsubURL = s.unsubURL
+	}
+	// New-repo watcher: emails users when a repo appears on their GitHub.
+	if emailSvc != nil && deployEngine != nil && deployEngine.GitHub != nil {
+		go s.runRepoWatcher()
+	}
+
 	// Safety net for card payments: applies paid Polar orders a webhook missed.
 	if polarClient != nil {
 		go s.runPolarReconciler()
@@ -136,6 +145,12 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 		// Google OAuth
 		r.Get("/auth/google", s.handleGoogleLogin)
 		r.Get("/auth/google/callback", s.handleGoogleCallback)
+		// One-click email unsubscribe (signed link; GET confirms, POST applies).
+		r.With(rateLimitMiddleware(newIPRateLimiter(30, time.Minute))).
+			Get("/email/unsubscribe", s.handleEmailUnsubscribe)
+		r.With(rateLimitMiddleware(newIPRateLimiter(30, time.Minute))).
+			Post("/email/unsubscribe", s.handleEmailUnsubscribe)
+
 		// GitHub sign-in / sign-up (shares the /github/callback route).
 		r.Get("/auth/github", s.handleGitHubLoginStart)
 		r.Get("/auth/poll/{state}", s.handleAuthPoll)
@@ -218,6 +233,8 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 			// Telegram (account-level → full)
 			r.With(fullScope).Post("/telegram/link", s.handleTelegramLinkCode)
 			r.Get("/telegram/status", s.handleTelegramStatus)
+			r.Get("/users/me/email-prefs", s.handleGetEmailPrefs)
+			r.With(fullScope).Put("/users/me/email-prefs", s.handleUpdateEmailPrefs)
 			r.With(fullScope).Put("/telegram/preferences", s.handleTelegramUpdatePrefs)
 			r.With(fullScope).Delete("/telegram", s.handleTelegramDisconnect)
 

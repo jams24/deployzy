@@ -27,11 +27,14 @@ import (
 
 // Engine handles building and deploying projects as Docker containers.
 type Engine struct {
-	db           *db.DB
-	Domain       string
-	AppDomain    string // user-facing domain for deployed app URLs (e.g. deployzy.app), isolated from the brand Domain (deployzy.com). Falls back to Domain.
-	ServiceHost  string // public IP/host for raw TCP services (DB, Redis) — may differ from Domain when domain is behind Cloudflare
-	GitHub       *GitHubApp
+	db          *db.DB
+	Domain      string
+	AppDomain   string // user-facing domain for deployed app URLs (e.g. deployzy.app), isolated from the brand Domain (deployzy.com). Falls back to Domain.
+	ServiceHost string // public IP/host for raw TCP services (DB, Redis) — may differ from Domain when domain is behind Cloudflare
+	GitHub      *GitHubApp
+	// UnsubURL builds a signed one-click unsubscribe link (set by the API
+	// layer, which holds the signing key). nil → emails go out without one.
+	UnsubURL     func(userID, kind string) string
 	emailSvc     notify.Mailer
 	log          zerolog.Logger
 	deployLocks  sync.Map       // per-project mutex to prevent concurrent deploys
@@ -1053,7 +1056,7 @@ func (e *Engine) Deploy(ctx context.Context, project *db.Project) (retErr error)
 		restoreOldState()
 
 		go e.fireWebhooks(project, "deploy.failed", "failed")
-		go e.sendDeployFailedEmail(project, crashLogs, fmt.Sprintf("Deploy failed — %s", project.Name))
+		go e.sendDeployFailedEmail(project, crashLogs, fmt.Sprintf("Deploy failed — %s", project.Name), false)
 	}
 	// Recompute the server's resource allocation from the actual set of
 	// running projects. Works for both platform + BYOC servers.
@@ -1580,7 +1583,7 @@ func (e *Engine) handleStoppedContainer(ctx context.Context, runner *Runner, p *
 	e.log.Warn().Str("project", fresh.Name).Str("container", containerName).Int("exit", x.ExitCode).Bool("oom", x.OOMKilled).Int("restarts", x.RestartCount).Msg("crash sweep: marked project crashed")
 	// Notify the owner (Railway-style). Fires once: the project leaves the
 	// 'running' set after this, so the sweep won't re-email it.
-	go e.sendDeployFailedEmail(fresh, reason+"\n\n"+logs, fmt.Sprintf("Your app crashed — %s is offline", fresh.Name))
+	go e.sendDeployFailedEmail(fresh, reason+"\n\n"+logs, fmt.Sprintf("Your app crashed — %s is offline", fresh.Name), true)
 }
 
 // LogStreamCmd returns an *exec.Cmd (not yet started) that streams live
@@ -1696,7 +1699,7 @@ func (e *Engine) fireWebhooks(project *db.Project, event, status string) {
 
 // sendDeployFailedEmail emails the project owner when a new container fails to
 // pass the health check. Best-effort; must be called in a goroutine.
-func (e *Engine) sendDeployFailedEmail(project *db.Project, crashLogs, subject string) {
+func (e *Engine) sendDeployFailedEmail(project *db.Project, crashLogs, subject string, crashed bool) {
 	// In-app notification (bell feed) — independent of whether email is wired up.
 	_ = e.db.CreateNotification(context.Background(), project.UserID, "error", subject,
 		trimLogs(crashLogs, 200), "/projects/"+project.ID)
@@ -1710,10 +1713,17 @@ func (e *Engine) sendDeployFailedEmail(project *db.Project, crashLogs, subject s
 		e.log.Warn().Str("project", project.ID).Msg("deploy-failed email: could not load user")
 		return
 	}
-	projectURL := fmt.Sprintf("https://deployzy.com/dashboard/projects/%s", project.ID)
-	logsURL := fmt.Sprintf("https://deployzy.com/dashboard/projects/%s/logs", project.ID)
-	body := notify.DeployFailedEmail(project.Name, projectURL, logsURL, crashLogs)
-	if err := e.emailSvc.SendOne(user.Email, subject, body); err != nil {
+	if e.db.EmailOptedOut(ctx, project.UserID, db.EmailKindDeployFailed) {
+		return // muted in Notifications → Email (the in-app alert above still lands)
+	}
+	projectURL := fmt.Sprintf("%s/projects/%s", notify.AppURL, project.ID)
+	logsURL := fmt.Sprintf("%s/projects/%s/logs", notify.AppURL, project.ID)
+	unsub := ""
+	if e.UnsubURL != nil {
+		unsub = e.UnsubURL(project.UserID, db.EmailKindDeployFailed)
+	}
+	body := notify.DeployFailedEmailWith(project.Name, projectURL, logsURL, crashLogs, unsub, crashed)
+	if err := e.emailSvc.SendOneWith(user.Email, subject, body, notify.SendOptions{ListUnsubscribe: unsub}); err != nil {
 		e.log.Warn().Err(err).Str("to", user.Email).Str("project", project.ID).Msg("deploy-failed email send failed")
 	}
 }

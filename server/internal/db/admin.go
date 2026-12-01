@@ -135,7 +135,6 @@ func (d *DB) AdminDeleteUser(ctx context.Context, userID string) error {
 	return err
 }
 
-
 // AllProjectIDs returns every project id (including preview deploys). Used by
 // the orphan reaper to compute the set of container names the platform expects
 // to exist, so containers with no owning row can be flagged.
@@ -262,6 +261,7 @@ func (d *DB) AdminDeleteService(ctx context.Context, id string) error {
 
 // EmailRecipient holds the minimal info needed to send an email to a user.
 type EmailRecipient struct {
+	ID    string
 	Email string
 	Name  string
 }
@@ -275,10 +275,13 @@ func (d *DB) AdminGetEmailRecipients(ctx context.Context, plan string) ([]EmailR
 		Close()
 	}
 	var err error
+	// Users who unsubscribed from product updates are never included.
+	const base = `SELECT id::text, email, COALESCE(name,'') FROM users u
+		WHERE NOT EXISTS (SELECT 1 FROM email_optouts o WHERE o.user_id = u.id AND o.kind = 'product_updates')`
 	if plan == "" || plan == "all" {
-		rows, err = d.Pool.Query(ctx, `SELECT email, COALESCE(name,'') FROM users ORDER BY created_at DESC`)
+		rows, err = d.Pool.Query(ctx, base+` ORDER BY created_at DESC`)
 	} else {
-		rows, err = d.Pool.Query(ctx, `SELECT email, COALESCE(name,'') FROM users WHERE plan = $1 ORDER BY created_at DESC`, plan)
+		rows, err = d.Pool.Query(ctx, base+` AND plan = $1 ORDER BY created_at DESC`, plan)
 	}
 	if err != nil {
 		return nil, err
@@ -288,8 +291,8 @@ func (d *DB) AdminGetEmailRecipients(ctx context.Context, plan string) ([]EmailR
 	var out []EmailRecipient
 	for rows.Next() {
 		var r EmailRecipient
-		if err := rows.Scan(&r.Email, &r.Name); err != nil {
-			continue
+		if err := rows.Scan(&r.ID, &r.Email, &r.Name); err != nil {
+			return nil, err
 		}
 		out = append(out, r)
 	}

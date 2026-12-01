@@ -130,7 +130,7 @@ func (s *Server) finishGitHubLogin(w http.ResponseWriter, r *http.Request, tok *
 	if isNew {
 		if s.emailSvc != nil {
 			go func(email, name string) {
-				if err := s.emailSvc.SendOne(email, "Welcome to Deployzy 🚀", notify.WelcomeEmail(name)); err != nil {
+				if err := s.emailSvc.SendOne(email, "Welcome to Deployzy", notify.WelcomeEmail(name)); err != nil {
 					s.log.Warn().Err(err).Str("email", email).Msg("failed to send welcome email")
 				}
 			}(user.Email, user.Name)

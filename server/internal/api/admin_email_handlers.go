@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/serverme/serverme/server/internal/db"
 	"github.com/serverme/serverme/server/internal/notify"
 )
-
 
 type broadcastRequest struct {
 	Subject  string `json:"subject"`
@@ -43,15 +43,16 @@ func (s *Server) handleAdminBroadcast(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Wrap the body in the standard Deployzy brand shell (logo, footer).
-	wrappedBody := notify.BroadcastEmail(req.Subject, req.HTMLBody)
-
 	// Send one individual email per recipient so nobody sees others' addresses.
 	// Pause every 10 sends to stay within Brevo's rate limits.
 	sent, failed := 0, 0
 
 	for i, rcpt := range recipients {
-		if err := s.emailSvc.SendOne(rcpt.Email, req.Subject, wrappedBody); err != nil {
+		// Wrapped per recipient: each copy carries that user's own one-click
+		// unsubscribe link (footer + List-Unsubscribe header).
+		unsub := s.unsubURL(rcpt.ID, db.EmailKindProductUpdates)
+		body := notify.BroadcastEmailFor(req.Subject, req.HTMLBody, unsub)
+		if err := s.emailSvc.SendOneWith(rcpt.Email, req.Subject, body, notify.SendOptions{ListUnsubscribe: unsub}); err != nil {
 			s.log.Warn().Err(err).Str("to", rcpt.Email).Msg("broadcast send failed")
 			failed++
 		} else {
@@ -98,7 +99,7 @@ func (s *Server) handleAdminBroadcastPreview(w http.ResponseWriter, r *http.Requ
 // ── In-app bell broadcast ─────────────────────────────────────────────────────
 
 type notifyBroadcastRequest struct {
-	Type     string `json:"type"`     // info|success|warning|error
+	Type     string `json:"type"` // info|success|warning|error
 	Title    string `json:"title"`
 	Body     string `json:"body"`
 	Link     string `json:"link"`

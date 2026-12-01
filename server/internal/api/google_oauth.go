@@ -116,7 +116,7 @@ func (s *Server) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 		// got nothing (backfilled manually for 2026-07-21).
 		if s.emailSvc != nil {
 			go func(email, name string) {
-				if err := s.emailSvc.SendOne(email, "Welcome to Deployzy 🚀", notify.WelcomeEmail(name)); err != nil {
+				if err := s.emailSvc.SendOne(email, "Welcome to Deployzy", notify.WelcomeEmail(name)); err != nil {
 					s.log.Warn().Err(err).Str("email", email).Msg("failed to send welcome email")
 				}
 			}(user.Email, user.Name)

@@ -200,9 +200,13 @@ for connection strings and external URLs. `Host` may be a Cloudflare-proxied dom
 proxy to `127.0.0.1` (local). If non-empty, proxy to that IP (BYOC remote VPS).
 
 ### Email
-All emails go through Brevo SMTP. Use `notify.BroadcastEmail()` or `notify.DeployFailedEmail()`
-which wrap content in the brand shell (logo PNG `https://deployzy.com/logo-email.png` — never SVG, Gmail/Outlook drop it — footer
-with `support@deployzy.com`). Never send raw HTML without the brand shell.
+All emails go through Brevo SMTP and are built in `server/internal/notify/templates.go`:
+one light `layout()` (logo PNG `https://deployzy.com/email/logo.png` — never SVG, Gmail/Outlook
+drop it — footer with `support@deployzy.com`) plus blocks (`h1`, `para`, `button`, `details`,
+`codeBlock`…). Never send raw HTML; add a template. Every message goes out multipart (text +
+HTML) with Reply-To support@. Optional mail (deploy alerts, new-repo suggestions, product
+updates) must check `db.EmailOptedOut` and send a signed `s.unsubURL(user, kind)` via
+`SendOneWith(..., SendOptions{ListUnsubscribe})`. Links into the dashboard use `notify.AppURL`.
 
 ### Database schema changes
 Use `npx prisma db push` — NOT `prisma migrate`. Production has schema drift; migrations fail.

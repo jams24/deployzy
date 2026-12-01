@@ -1,6 +1,9 @@
 package auth
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"time"
 
@@ -64,4 +67,12 @@ func (m *JWTManager) Validate(tokenStr string) (*Claims, error) {
 	}
 
 	return claims, nil
+}
+
+// MAC returns a short hex HMAC of msg under the server secret, for signed
+// links that must work without a session (email unsubscribe).
+func (m *JWTManager) MAC(msg string) string {
+	h := hmac.New(sha256.New, m.secret)
+	h.Write([]byte(msg))
+	return hex.EncodeToString(h.Sum(nil))[:32]
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/serverme/serverme/server/internal/auth"
 	"github.com/serverme/serverme/server/internal/billing"
@@ -372,12 +373,18 @@ func (s *Server) activatePaidSubscription(ctx context.Context, paymentID string)
 
 	// Billing confirmation email — new purchase, upgrade, or renewal.
 	if s.emailSvc != nil && user != nil {
-		subject := "Your Deployzy " + res.Plan + " subscription is active"
+		planTitle := res.Plan
+		if planTitle != "" {
+			planTitle = strings.ToUpper(planTitle[:1]) + planTitle[1:]
+		}
+		subject := "Your Deployzy " + planTitle + " plan is active"
 		switch res.Kind {
 		case "upgrade":
-			subject = "Upgraded to Deployzy " + res.Plan + " 🚀"
+			subject = "You've upgraded to Deployzy " + planTitle
+		case "downgrade":
+			subject = "Your Deployzy plan changed to " + planTitle
 		case "renewal":
-			subject = "Your Deployzy " + res.Plan + " subscription renewed"
+			subject = "Your Deployzy " + planTitle + " plan renewed"
 		}
 		body := notify.SubscriptionEmail(user.Name, res.Plan, res.Kind, amount, currency,
 			res.PeriodEnd.Format("2 January 2006"))

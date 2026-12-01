@@ -160,11 +160,24 @@ export default function NewResourcePage() {
     return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   };
 
+  // Deep link from the "new repo" email: /new?repo=owner/name opens that repo
+  // straight into Configure (or the picker, pre-filtered, if it isn't listed).
+  const wantRepo = useRef<string | null>(null);
+
   useEffect(() => {
+    const deep = new URLSearchParams(window.location.search).get("repo");
+    if (deep && /^[\w.-]+\/[\w.-]+$/.test(deep)) wantRepo.current = deep;
     // Check GitHub connection
     fetch(`${API}/api/v1/github/status`, { headers: headers() })
       .then(r => r.ok ? r.json() : null)
-      .then(data => { if (data) setGhConnected(!!data.connected); })
+      .then(data => {
+        if (data) setGhConnected(!!data.connected);
+        if (wantRepo.current) {
+          setRepoSearch(wantRepo.current.split("/")[1]);
+          setStep("github");
+          if (data?.connected) loadRepos();
+        }
+      })
       .catch(() => {});
     // Load BYOC servers
     fetch(`${API}/api/v1/servers`, { headers: headers() })
@@ -204,7 +217,14 @@ export default function NewResourcePage() {
       const res = await fetch(`${API}/api/v1/github/repos`, { headers: headers() });
       if (res.ok) {
         const data = await res.json();
-        setGhRepos(Array.isArray(data) ? data : []);
+        const list: GitHubRepo[] = Array.isArray(data) ? data : [];
+        setGhRepos(list);
+        const want = wantRepo.current?.toLowerCase();
+        const match = want ? list.find((r) => r.full_name.toLowerCase() === want) : undefined;
+        if (match) {
+          wantRepo.current = null;
+          selectRepo(match);
+        }
       }
     } catch {}
     setLoadingRepos(false);

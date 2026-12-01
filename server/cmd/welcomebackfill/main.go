@@ -58,7 +58,7 @@ func main() {
 
 	var sent, failed int
 	for _, r := range recipients {
-		if err := svc.SendOne(r.Email, "Welcome to Deployzy 🚀", notify.WelcomeEmail(r.Name)); err != nil {
+		if err := svc.SendOne(r.Email, "Welcome to Deployzy", notify.WelcomeEmail(r.Name)); err != nil {
 			fmt.Printf("  FAIL %-28s %v\n", r.Email, err)
 			failed++
 			continue
