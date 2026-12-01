@@ -78,12 +78,25 @@ func NewEngine(database *db.DB, domain, appDomain, serviceHost string, github *G
 }
 
 // Deploy builds and runs a project.
-func (e *Engine) Deploy(ctx context.Context, project *db.Project) error {
+func (e *Engine) Deploy(ctx context.Context, project *db.Project) (retErr error) {
 	// Per-project lock: prevent concurrent deploys for the same project
 	val, _ := e.deployLocks.LoadOrStore(project.ID, &sync.Mutex{})
 	mu := val.(*sync.Mutex)
 	mu.Lock()
 	defer mu.Unlock()
+
+	// Any deploy that aborts with an error (clone/build/pull/run failure) raises
+	// an in-app "Deploy failed" notification for the owner — the unhealthy/crash
+	// paths already notify and return nil, so this covers the earlier failures
+	// that previously only landed in the deploy log.
+	defer func() {
+		if retErr != nil {
+			_ = e.db.CreateNotification(context.Background(), project.UserID, "error",
+				fmt.Sprintf("Deploy failed — %s", project.Name),
+				"The latest deploy didn't finish. Open the deploy logs to see what failed.",
+				"/projects/"+project.ID+"/logs")
+		}
+	}()
 
 	e.logMsg(ctx, project.ID, "Starting deployment...", "deploy")
 
