@@ -14,6 +14,7 @@ import {
   XIcon,
 } from "@phosphor-icons/react";
 import { API, headers } from "@/components/project/project-shared";
+import { cn } from "@/lib/utils";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // "Report a problem" — a topbar trigger + modal (our take on Brimble's report
@@ -31,8 +32,20 @@ const triggerCls =
 
 type Att = { name: string; type: string; data: string; size: number };
 
-export function ReportProblem() {
+const OPEN_EVENT = "dz:report-problem";
+
+/** Open the Report-a-problem modal from anywhere (e.g. the account menu). */
+export function openReportProblem() {
+  window.dispatchEvent(new Event(OPEN_EVENT));
+}
+
+export function ReportProblem({ className = "" }: { className?: string }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_EVENT, onOpen);
+  }, []);
   return (
     <>
       <button
@@ -40,7 +53,7 @@ export function ReportProblem() {
         onClick={() => setOpen(true)}
         aria-label="Report a problem"
         title="Report a problem"
-        className={triggerCls}
+        className={cn(triggerCls, className)}
       >
         <LifebuoyIcon className="h-[18px] w-[18px] lg:h-4 lg:w-4" />
         <span className="hidden lg:inline">Report</span>

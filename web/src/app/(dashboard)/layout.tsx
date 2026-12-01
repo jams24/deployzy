@@ -5,19 +5,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { SWRConfig } from "swr";
-import { BookOpenTextIcon, CaretDownIcon, DatabaseIcon, GlobeHemisphereWestIcon, IconContext, ListIcon, MagnifyingGlassIcon, PlusIcon, RocketLaunchIcon, SparkleIcon, SquaresFourIcon } from "@phosphor-icons/react";
+import { BookOpenTextIcon, CaretDownIcon, DatabaseIcon, GlobeHemisphereWestIcon, IconContext, LightningIcon, ListIcon, MagnifyingGlassIcon, PlusIcon, RocketLaunchIcon, SparkleIcon, SquaresFourIcon } from "@phosphor-icons/react";
 import { UpgradeDialogHost } from "@/components/upgrade-dialog";
 import { AuthGuard } from "@/components/dashboard/auth-guard";
 import { AnnouncementBanner } from "@/components/dashboard/announcement-banner";
 import { NotificationBell } from "@/components/dashboard/notification-bell";
 import { ReportProblem } from "@/components/dashboard/report-problem";
+import { AccountMenu } from "@/components/dashboard/account-menu";
 import { useCanonicalAppHost } from "@/lib/canonical-host";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { CommandMenu, openCommandMenu } from "@/components/dashboard/command-menu";
 import { MobileDrawer, MobileTabBar, showsTabBar } from "@/components/dashboard/mobile-nav";
 import { pageTitle } from "@/components/dashboard/nav-config";
-import { initials, useModKey, useSession } from "@/lib/use-me";
+import { useModKey, useSession } from "@/lib/use-me";
 import { swrConfig } from "@/lib/swr";
 import { OnboardingProvider } from "@/lib/onboarding";
 import { ProductTour } from "@/components/onboarding/product-tour";
@@ -103,7 +104,7 @@ function CreateMenu() {
 function Topbar({ onMenu }: { onMenu: () => void }) {
   const pathname = usePathname();
   const mod = useModKey();
-  const { me } = useSession();
+  const { me, isAdmin } = useSession();
 
   return (
     <header className="frost sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-[var(--dz-hairline)] px-3 sm:gap-3 sm:px-5">
@@ -139,20 +140,21 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
           Docs
         </a>
 
+        {/* Free accounts: a permanent, visible way to upgrade (phones too). */}
+        {me && !isAdmin && (me.plan || "free") === "free" && (
+          <Link href="/billing?tab=plans" className="pill pill-launch pill-sm mr-0.5 !h-8 !gap-1 !px-2.5 text-[13px]" title="See plans and upgrade">
+            <LightningIcon weight="fill" className="h-3.5 w-3.5" />
+            Upgrade
+          </Link>
+        )}
+
         {/* Primary create action — split-button with create shortcuts */}
         <CreateMenu />
 
-        <ReportProblem />
+        <ReportProblem className="hidden sm:flex" />
         <NotificationBell />
-        <ThemeToggle />
-        <Link
-          href="/settings"
-          title={me?.email}
-          aria-label="Account settings"
-          className="ml-0.5 flex h-8 w-8 items-center justify-center rounded-full bg-foreground text-[11.5px] font-bold text-background ring-1 ring-border transition-shadow hover:ring-2 hover:ring-brand/50"
-        >
-          {initials(me?.name || me?.email || "")}
-        </Link>
+        <span className="hidden sm:block"><ThemeToggle /></span>
+        <AccountMenu />
       </div>
     </header>
   );
