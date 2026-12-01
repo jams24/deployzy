@@ -20,7 +20,7 @@ import {
   HardDrive, CheckCircle2, AlertCircle,
   Clock, UserCheck, Layers, ChevronUp, ChevronDown, LayoutTemplate,
   Eye, EyeOff, Copy, Ban, Moon, Flag, Sparkles, ChevronsUpDown, CircleDollarSign, Megaphone,
-  Mail, Bell, Info, AlertTriangle,
+  Mail, Bell, Info, AlertTriangle, LifeBuoy,
 } from "lucide-react";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
@@ -39,7 +39,7 @@ const PaymentsDashboard = dynamic(() => import("@/components/admin/payments-dash
 const EmailValidatorDashboard = dynamic(() => import("@/components/admin/email-validator-dashboard").then((m) => m.EmailValidatorDashboard), { loading: () => <TabSkeleton />, ssr: false });
 const WebsiteAnalytics = dynamic(() => import("@/components/website-analytics").then((m) => m.WebsiteAnalytics), { loading: () => <TabSkeleton />, ssr: false });
 
-type Tab = "overview" | "analytics" | "density" | "website" | "seo" | "plans" | "users" | "projects" | "databases" | "orphans" | "sessions" | "infra" | "backups" | "broadcast" | "announcement" | "vpn" | "ai" | "ai-usage" | "bans" | "abuse" | "email" | "payments";
+type Tab = "overview" | "analytics" | "density" | "website" | "seo" | "plans" | "users" | "projects" | "databases" | "orphans" | "sessions" | "infra" | "backups" | "broadcast" | "announcement" | "vpn" | "ai" | "ai-usage" | "bans" | "abuse" | "email" | "payments" | "feedback";
 
 // Grouped sidebar navigation — the 17 tabs organised into labelled sections so
 // the console is scannable instead of a single long scroll of pills.
@@ -66,6 +66,7 @@ const NAV_GROUPS: { group: string; items: { id: Tab; label: string; icon: NavIco
     { id: "users", label: "Users", icon: Users },
     { id: "bans", label: "IP Bans", icon: Ban },
     { id: "abuse", label: "Abuse Reports", icon: Flag },
+    { id: "feedback", label: "Feedback", icon: LifeBuoy },
   ] },
   { group: "Workloads", items: [
     { id: "projects", label: "Projects", icon: Rocket },
@@ -222,6 +223,13 @@ interface ProjectFacets {
   servers: { id: string; label: string; count: number }[];
 }
 interface IPBan { ip: string; reason: string; created_by: string; created_at: string; }
+interface FeedbackAttachment { name: string; type: string; data: string; }
+interface FeedbackItem {
+  id: number; email: string; name: string; message: string;
+  page_url: string; user_agent: string;
+  attachments: FeedbackAttachment[]; status: string; created_at: string;
+}
+
 interface AbuseReport {
   id: string; target_url: string; category: string; details: string;
   reporter_email: string; reporter_ip: string; status: string; created_at: string;
@@ -491,6 +499,10 @@ export default function AdminPage() {
   const [abuseFilter, setAbuseFilter] = useState<"open" | "actioned" | "dismissed" | "all">("open");
   const [abuseScan, setAbuseScan] = useState<AbuseScanState | null>(null);
   const [abuseBusy, setAbuseBusy] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<FeedbackItem[]>([]);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [feedbackFilter, setFeedbackFilter] = useState<"open" | "resolved" | "all">("open");
+  const [feedbackBusy, setFeedbackBusy] = useState<number | null>(null);
   // Pending suspension awaiting the dialog's reason + notify choice.
   const [suspendAsk, setSuspendAsk] = useState<{ req: SuspendRequest; run: (reason: string, notify: boolean) => Promise<void> } | null>(null);
   const [redeploying, setRedeploying] = useState(false);
@@ -846,6 +858,27 @@ export default function AdminPage() {
   // Load once on mount too, so the "Abuse Reports" tab badge reflects pending
   // open reports without the operator having to open the tab first.
   useEffect(() => { loadAbuseReports(); }, [loadAbuseReports]);
+
+  // Feedback (problem reports). Loaded only when its tab opens so it never
+  // weighs down the initial /admin load (attachments are inline base64).
+  const loadFeedback = useCallback(async () => {
+    setFeedbackLoading(true);
+    try {
+      const res = await fetch(`${API}/api/v1/admin/feedback?status=all`, { headers: headers() });
+      if (res.ok) { const d = await res.json(); setFeedback(Array.isArray(d.feedback) ? d.feedback : []); }
+    } catch {}
+    setFeedbackLoading(false);
+  }, []);
+  useEffect(() => { if (tab === "feedback") loadFeedback(); }, [tab, loadFeedback]);
+
+  const setFeedbackStatus = useCallback(async (id: number, status: "open" | "resolved") => {
+    setFeedbackBusy(id);
+    try {
+      const res = await fetch(`${API}/api/v1/admin/feedback/${id}/status`, { method: "POST", headers: headers(), body: JSON.stringify({ status }) });
+      if (res.ok) setFeedback(prev => prev.map(fb => fb.id === id ? { ...fb, status } : fb));
+    } catch {}
+    setFeedbackBusy(null);
+  }, []);
 
   // Proxy-node scanner status + auto-suspend setting. Polls while a scan runs.
   const loadAbuseScan = useCallback(async () => {
@@ -1504,6 +1537,7 @@ export default function AdminPage() {
     { id: "users", label: "Users", badge: usersTotal },
     { id: "bans", label: "IP Bans", badge: ipBans.length || undefined },
     { id: "abuse", label: "Abuse Reports", badge: abuseReports.filter(r => r.status === "open").length || undefined },
+    { id: "feedback", label: "Feedback", badge: feedback.filter(f => f.status === "open").length || undefined },
     { id: "projects", label: "Projects", badge: projectsTotal },
     { id: "databases", label: "Databases" },
     { id: "orphans", label: "Orphans", badge: orphanScan?.orphans.length || undefined },
@@ -2398,6 +2432,100 @@ export default function AdminPage() {
                       <Button size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" onClick={() => setAbuseStatus(r.id, "open")}>
                         <RotateCcw className="h-3.5 w-3.5" /> Reopen
                       </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        );
+      })()}
+
+      {/* ── FEEDBACK TAB ─────────────────────────────────────────────────── */}
+      {tab === "feedback" && (() => {
+        const statusColor: Record<string, string> = {
+          open:     "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/40",
+          resolved: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/40",
+        };
+        const shown = feedback.filter(fb => feedbackFilter === "all" || fb.status === feedbackFilter);
+        const openCount = feedback.filter(fb => fb.status === "open").length;
+        return (
+        <div className="space-y-5 max-w-3xl">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div>
+              <h2 className="text-lg font-semibold flex items-center gap-2"><LifeBuoy className="h-4 w-4 text-brand" /> Feedback</h2>
+              <p className="text-sm text-muted-foreground">Problem reports from the in-app <span className="font-medium">Report a problem</span> button. Admins are also pinged in the bell and e-mailed at support@deployzy.com.</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={loadFeedback} disabled={feedbackLoading} className="gap-1.5">
+              {feedbackLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Refresh
+            </Button>
+          </div>
+
+          <div className="flex gap-1.5 flex-wrap">
+            {(["open", "resolved", "all"] as const).map((fl) => (
+              <button key={fl} onClick={() => setFeedbackFilter(fl)}
+                className={`h-7 px-3 rounded-full text-xs capitalize border transition-colors ${
+                  feedbackFilter === fl ? "bg-primary text-primary-foreground border-primary" : "border-border/60 text-muted-foreground hover:bg-muted/40"
+                }`}>
+                {fl}{fl === "open" && openCount > 0 ? ` (${openCount})` : ""}
+              </button>
+            ))}
+          </div>
+
+          {feedbackLoading && feedback.length === 0 ? (
+            <div className="flex items-center justify-center py-16 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /></div>
+          ) : shown.length === 0 ? (
+            <div className="rounded-xl border border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">
+              {feedbackFilter === "open" ? "No open reports. \U0001F389" : `No ${feedbackFilter} reports.`}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {shown.map((fb) => (
+                <div key={fb.id} className="rounded-xl border border-border/60 p-4 space-y-3">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Badge variant="outline" className={`text-[10px] capitalize ${statusColor[fb.status] || statusColor.open}`}>{fb.status}</Badge>
+                    <span className="text-sm font-medium truncate max-w-[18rem]">{fb.email || "anonymous"}</span>
+                    <span className="text-[11px] text-muted-foreground ml-auto">{new Date(fb.created_at).toLocaleString()}</span>
+                  </div>
+                  <p className="text-sm whitespace-pre-wrap break-words">{fb.message}</p>
+                  {fb.page_url && (
+                    <div className="text-[11px] text-muted-foreground">Page: <span className="font-mono break-all">{fb.page_url}</span></div>
+                  )}
+                  {fb.attachments && fb.attachments.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {fb.attachments.map((a, i) => a.type.startsWith("image/") ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <a key={i} href={a.data} target="_blank" rel="noopener" title={a.name}>
+                          <img src={a.data} alt={a.name} className="h-20 w-20 rounded-lg border border-border/60 object-cover" />
+                        </a>
+                      ) : (
+                        <a key={i} href={a.data} download={a.name || "log.txt"} className="flex items-center gap-1.5 rounded-lg border border-border/60 px-2.5 py-1.5 text-xs hover:bg-muted/40">
+                          <FileText className="h-3.5 w-3.5 text-muted-foreground" /> {a.name || "log"}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                  {fb.user_agent && (
+                    <details className="text-[11px] text-muted-foreground">
+                      <summary className="cursor-pointer select-none">Environment</summary>
+                      <p className="mt-1 font-mono break-all">{fb.user_agent}</p>
+                    </details>
+                  )}
+                  <div className="flex gap-2 flex-wrap pt-1">
+                    {fb.status !== "resolved" ? (
+                      <Button size="sm" className="h-8 gap-1.5 text-xs" disabled={feedbackBusy === fb.id} onClick={() => setFeedbackStatus(fb.id, "resolved")}>
+                        {feedbackBusy === fb.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />} Mark resolved
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" disabled={feedbackBusy === fb.id} onClick={() => setFeedbackStatus(fb.id, "open")}>
+                        <RotateCcw className="h-3.5 w-3.5" /> Reopen
+                      </Button>
+                    )}
+                    {fb.email && (
+                      <a href={`mailto:${fb.email}?subject=Re:%20your%20Deployzy%20report`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border/60 px-3 text-xs hover:bg-muted/40">
+                        <Mail className="h-3.5 w-3.5" /> Reply by email
+                      </a>
                     )}
                   </div>
                 </div>

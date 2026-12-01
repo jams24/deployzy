@@ -10,6 +10,7 @@ import { UpgradeDialogHost } from "@/components/upgrade-dialog";
 import { AuthGuard } from "@/components/dashboard/auth-guard";
 import { AnnouncementBanner } from "@/components/dashboard/announcement-banner";
 import { NotificationBell } from "@/components/dashboard/notification-bell";
+import { ReportProblem } from "@/components/dashboard/report-problem";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { CommandMenu, openCommandMenu } from "@/components/dashboard/command-menu";
@@ -140,6 +141,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
         {/* Primary create action — split-button with create shortcuts */}
         <CreateMenu />
 
+        <ReportProblem />
         <NotificationBell />
         <ThemeToggle />
         <Link

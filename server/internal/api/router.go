@@ -15,8 +15,8 @@ import (
 	"github.com/serverme/serverme/server/internal/billing"
 	cf "github.com/serverme/serverme/server/internal/cloudflare"
 	"github.com/serverme/serverme/server/internal/control"
-	"github.com/serverme/serverme/server/internal/deploy"
 	"github.com/serverme/serverme/server/internal/db"
+	"github.com/serverme/serverme/server/internal/deploy"
 	"github.com/serverme/serverme/server/internal/inspect"
 	"github.com/serverme/serverme/server/internal/notify"
 	"github.com/serverme/serverme/server/internal/tunnel"
@@ -44,11 +44,11 @@ type Server struct {
 	polar               *billing.Polar // nil when card payments not configured
 	deployer            *deploy.Engine
 	ctrlManager         *control.Manager
-	cfDNS               *cf.Client // nil when Cloudflare token not configured
-	cfDomain            string     // base domain for auto-DNS (e.g. "deployzy.com")
+	cfDNS               *cf.Client           // nil when Cloudflare token not configured
+	cfDomain            string               // base domain for auto-DNS (e.g. "deployzy.com")
 	analytics           *analytics.Collector // records first-party (deployzy.com) pageviews
 	log                 zerolog.Logger
-	cliPending          sync.Map // cli_state -> JWT token (set after OAuth, consumed by poll)
+	cliPending          sync.Map     // cli_state -> JWT token (set after OAuth, consumed by poll)
 	selfProjectID       atomic.Value // cached reserved project id for first-party analytics
 }
 
@@ -215,6 +215,9 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 			r.Get("/notifications", s.handleListNotifications)
 			r.Post("/notifications/read-all", s.handleMarkAllNotificationsRead)
 			r.Post("/notifications/{id}/read", s.handleMarkNotificationRead)
+
+			// Report a problem (in-app bug/feedback channel)
+			r.Post("/feedback", s.handleCreateFeedback)
 
 			// Billing (account-level → full)
 			r.With(fullScope).Post("/billing/checkout", s.handleCreateCheckout)
@@ -407,6 +410,10 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 				// Site-wide announcement banner
 				r.Get("/announcement", s.handleAdminGetAnnouncement)
 				r.Put("/announcement", s.handleAdminSetAnnouncement)
+
+				// Problem reports / feedback
+				r.Get("/feedback", s.handleAdminListFeedback)
+				r.Post("/feedback/{id}/status", s.handleAdminSetFeedbackStatus)
 
 				// VPN panel (TuTBot reseller) configuration
 				// AI builder / agent LLM provider (pluggable: DeepSeek, OpenAI,
