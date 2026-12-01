@@ -9,7 +9,7 @@ import Link from "next/link";
 import { EmptyState, IconTile, PageHeader, StackIcon, StatusPill } from "@/components/dashboard/kit";
 import { RowMenu } from "@/components/dashboard/row-menu";
 import { cn } from "@/lib/utils";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "@/lib/swr";
 import { showPlanLimit } from "@/components/upgrade-dialog";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -53,6 +53,8 @@ function ProjectsContent() {
   });
   const [ghConnected, setGhConnected] = useState(false);
   const [ghUsername, setGhUsername] = useState("");
+  const [ghError, setGhError] = useState("");
+  const redeemedGhCode = useRef("");
   const [ghRepos, setGhRepos] = useState<GitHubRepo[]>([]);
   const [repoSearch, setRepoSearch] = useState("");
   const [showRepoPicker, setShowRepoPicker] = useState(false);
@@ -99,7 +101,31 @@ function ProjectsContent() {
       .catch(() => {});
   }, []);
 
-  // Handle GitHub OAuth callback
+  // Handle GitHub OAuth callback: the API hands back a one-time code that this
+  // signed-in session redeems (the token itself never travels in the URL).
+  useEffect(() => {
+    const ghCode = searchParams.get("github_code");
+    if (!ghCode || redeemedGhCode.current === ghCode) return;
+    redeemedGhCode.current = ghCode; // single-use code: never POST it twice
+    window.history.replaceState({}, "", "/projects"); // one-time: don't resubmit on refresh
+    fetch(`${API}/api/v1/github/connect`, {
+      method: "POST", headers: headers(), body: JSON.stringify({ code: ghCode }),
+    })
+      .then(async (r) => {
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Couldn't connect GitHub");
+        const st = await fetch(`${API}/api/v1/github/status`, { headers: headers() }).then((x) => x.json()).catch(() => null);
+        setGhConnected(true);
+        if (st?.username) setGhUsername(st.username);
+      })
+      .catch((e) => setGhError(e instanceof Error ? e.message : "Couldn't connect GitHub"));
+  }, [searchParams]);
+
+  // The OAuth callback reports failures as ?error=… — say so instead of
+  // silently landing on the projects list.
+  const [urlErrDismissed, setUrlErrDismissed] = useState(false);
+  const shownGhError = ghError || (urlErrDismissed ? "" : GH_CALLBACK_ERRORS[searchParams.get("error") || ""] || "");
+
+  // Legacy callback shape (token in the URL) from before the one-time code.
   useEffect(() => {
     const ghToken = searchParams.get("github_token");
     // refresh_token + expires_in come through so the backend can persist them
@@ -300,6 +326,13 @@ function ProjectsContent() {
 
   return (
     <div className="animate-fade-in-up">
+      {shownGhError && (
+        <div role="alert" className="mb-4 flex items-start gap-2.5 rounded-[12px] border border-red-500/25 bg-red-500/[0.06] px-3.5 py-2.5 text-[13px] text-red-700 dark:text-red-300">
+          <GithubLogoIcon className="mt-0.5 h-4 w-4 shrink-0" />
+          <span className="flex-1">{shownGhError}</span>
+          <button type="button" onClick={() => { setGhError(""); setUrlErrDismissed(true); }} className="shrink-0 text-xs underline underline-offset-2">Dismiss</button>
+        </div>
+      )}
       <PageHeader
         title="Projects"
         description={ghConnected && ghUsername ? (
@@ -806,6 +839,13 @@ function ProjectRow({ p, grid, deploying, onDeploy, onStop }: {
     </div>
   );
 }
+
+const GH_CALLBACK_ERRORS: Record<string, string> = {
+  invalid_state: "The GitHub sign-in expired or was started in another browser. Click Connect GitHub to try again.",
+  github_denied: "GitHub access was cancelled.",
+  token_exchange: "GitHub didn't accept the sign-in. Please try connecting again.",
+  user_info: "We couldn't read your GitHub profile. Please try connecting again.",
+};
 
 export default function ProjectsPage() {
   return (

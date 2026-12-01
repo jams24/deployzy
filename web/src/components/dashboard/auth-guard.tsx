@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { onWrongAppHost } from "@/lib/canonical-host";
 import { TerminalWindowIcon } from "@phosphor-icons/react";
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
@@ -11,9 +12,19 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const [authed, setAuthed] = useState(false);
 
   useEffect(() => {
+    // On the root domain the layout is about to move us to app.deployzy.com
+    // with the full URL. This effect runs first (child before parent), so
+    // bouncing to /sign-in here used to drop the path and query — that's what
+    // lost the GitHub connect callback and email deep links.
+    if (onWrongAppHost()) return;
+
+    // Come back to the page the user asked for after signing in.
+    const here = window.location.pathname + window.location.search;
+    const toSignIn = here && here !== "/" ? `/sign-in?redirect=${encodeURIComponent(here)}` : "/sign-in";
+
     const token = api.getToken();
     if (!token) {
-      router.replace("/sign-in");
+      router.replace(toSignIn);
       return;
     }
 
@@ -25,7 +36,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       })
       .catch(() => {
         api.setToken(null);
-        router.replace("/sign-in");
+        router.replace(toSignIn);
       });
   }, [router]);
 

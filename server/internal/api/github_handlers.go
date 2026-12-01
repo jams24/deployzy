@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/serverme/serverme/server/internal/auth"
 	"github.com/serverme/serverme/server/internal/billing"
@@ -59,7 +61,7 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 	if stateParam == "" || stateCookie == nil || stateCookie.Value == "" ||
 		subtle.ConstantTimeCompare([]byte(stateParam), []byte(stateCookie.Value)) != 1 {
 		s.log.Warn().Msg("GitHub OAuth state mismatch — possible CSRF attempt")
-		http.Redirect(w, r, "https://deployzy.com/projects?error=invalid_state", http.StatusFound)
+		http.Redirect(w, r, s.appURL()+"/projects?error=invalid_state", http.StatusFound)
 		return
 	}
 	// Consume the cookie so it can't be replayed.
@@ -67,7 +69,7 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 
 	code := r.URL.Query().Get("code")
 	if code == "" {
-		http.Redirect(w, r, "https://deployzy.com/projects?error=github_denied", http.StatusFound)
+		http.Redirect(w, r, s.appURL()+"/projects?error=github_denied", http.StatusFound)
 		return
 	}
 
@@ -75,7 +77,7 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 	tokenResp, err := s.deployer.GitHub.ExchangeCodeForToken(code)
 	if err != nil || tokenResp.AccessToken == "" {
 		s.log.Error().Err(err).Msg("GitHub token exchange failed")
-		http.Redirect(w, r, "https://deployzy.com/projects?error=token_exchange", http.StatusFound)
+		http.Redirect(w, r, s.appURL()+"/projects?error=token_exchange", http.StatusFound)
 		return
 	}
 
@@ -83,7 +85,7 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 	ghUser, err := getGitHubUser(tokenResp.AccessToken)
 	if err != nil {
 		s.log.Error().Err(err).Msg("GitHub user info failed")
-		http.Redirect(w, r, "https://deployzy.com/projects?error=user_info", http.StatusFound)
+		http.Redirect(w, r, s.appURL()+"/projects?error=user_info", http.StatusFound)
 		return
 	}
 
@@ -102,20 +104,71 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Include refresh token + expiry info so the subsequent
-	// POST /github/connect can persist a complete row (and the refresh
-	// path can kick in on the next expired-token call).
-	redirectURL := fmt.Sprintf(
-		"https://deployzy.com/projects?github_connected=true&github_token=%s&github_user=%s&installation_id=%d&refresh_token=%s&expires_in=%d&refresh_expires_in=%d",
-		url.QueryEscape(tokenResp.AccessToken),
-		url.QueryEscape(ghUser.Login),
-		installID,
-		url.QueryEscape(tokenResp.RefreshToken),
-		tokenResp.ExpiresIn,
-		tokenResp.RefreshTokenExpiresIn,
-	)
+	// Hand the dashboard a one-time code, NOT the token: anything in a URL ends
+	// up in browser history, Cloudflare logs and Referer headers. The signed-in
+	// dashboard redeems the code (POST /github/connect {code}) and the server
+	// binds the connection to that user. Lands on the app host, where the
+	// dashboard session lives (the root domain has no token since the move to
+	// app.deployzy.com, which is what broke GitHub connect).
+	oneTime := putPendingGitHub(pendingGitHub{
+		AccessToken: tokenResp.AccessToken, RefreshToken: tokenResp.RefreshToken,
+		Login: ghUser.Login, InstallationID: installID,
+		ExpiresIn: tokenResp.ExpiresIn, RefreshExpiresIn: tokenResp.RefreshTokenExpiresIn,
+	})
+	http.Redirect(w, r, s.appURL()+"/projects?github_code="+url.QueryEscape(oneTime), http.StatusFound)
+}
 
-	http.Redirect(w, r, redirectURL, http.StatusFound)
+// appURL is the dashboard origin (https://app.deployzy.com in production),
+// from --frontend-url, falling back to app.<domain>.
+func (s *Server) appURL() string {
+	if s.google != nil && s.google.FrontendURL != "" {
+		return strings.TrimRight(s.google.FrontendURL, "/")
+	}
+	if s.deployer != nil && s.deployer.Domain != "" {
+		return "https://app." + s.deployer.Domain
+	}
+	return "https://app.deployzy.com"
+}
+
+// pendingGitHub holds a finished OAuth exchange until the dashboard redeems
+// its one-time code. In memory: codes live 10 minutes and a restart only means
+// the user clicks Connect again.
+type pendingGitHub struct {
+	AccessToken, RefreshToken, Login string
+	InstallationID                   int64
+	ExpiresIn, RefreshExpiresIn      int
+	expires                          time.Time
+}
+
+var (
+	pendingGHMu sync.Mutex
+	pendingGH   = map[string]pendingGitHub{}
+)
+
+func putPendingGitHub(p pendingGitHub) string {
+	code := generateGHState()
+	p.expires = time.Now().Add(10 * time.Minute)
+	pendingGHMu.Lock()
+	defer pendingGHMu.Unlock()
+	for k, v := range pendingGH { // opportunistic sweep; the map stays tiny
+		if time.Now().After(v.expires) {
+			delete(pendingGH, k)
+		}
+	}
+	pendingGH[code] = p
+	return code
+}
+
+// takePendingGitHub returns and deletes the entry (single use).
+func takePendingGitHub(code string) (pendingGitHub, bool) {
+	pendingGHMu.Lock()
+	defer pendingGHMu.Unlock()
+	p, ok := pendingGH[code]
+	delete(pendingGH, code)
+	if !ok || time.Now().After(p.expires) {
+		return pendingGitHub{}, false
+	}
+	return p, true
 }
 
 // handleGitHubSaveConnection saves the GitHub connection for the authenticated user.
@@ -123,6 +176,7 @@ func (s *Server) handleGitHubSaveConnection(w http.ResponseWriter, r *http.Reque
 	u := auth.GetUser(r)
 
 	var req struct {
+		Code                  string `json:"code"` // one-time code from the OAuth callback
 		AccessToken           string `json:"access_token"`
 		RefreshToken          string `json:"refresh_token"`
 		GitHubUsername        string `json:"github_username"`
@@ -130,7 +184,20 @@ func (s *Server) handleGitHubSaveConnection(w http.ResponseWriter, r *http.Reque
 		ExpiresIn             int    `json:"expires_in"`
 		RefreshTokenExpiresIn int    `json:"refresh_token_expires_in"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.AccessToken == "" {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	if req.Code != "" {
+		p, ok := takePendingGitHub(req.Code)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "GitHub connection link expired — click Connect GitHub again")
+			return
+		}
+		req.AccessToken, req.RefreshToken, req.GitHubUsername = p.AccessToken, p.RefreshToken, p.Login
+		req.InstallationID, req.ExpiresIn, req.RefreshTokenExpiresIn = p.InstallationID, p.ExpiresIn, p.RefreshExpiresIn
+	}
+	if req.AccessToken == "" {
 		writeError(w, http.StatusBadRequest, "access_token required")
 		return
 	}
