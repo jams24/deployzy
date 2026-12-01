@@ -3,6 +3,7 @@ package deploy
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"math/rand"
@@ -90,7 +91,7 @@ func (e *Engine) Deploy(ctx context.Context, project *db.Project) (retErr error)
 	// paths already notify and return nil, so this covers the earlier failures
 	// that previously only landed in the deploy log.
 	defer func() {
-		if retErr != nil {
+		if retErr != nil && !errors.Is(retErr, ErrProjectLimit) {
 			_ = e.db.CreateNotification(context.Background(), project.UserID, "error",
 				fmt.Sprintf("Deploy failed — %s", project.Name),
 				"The latest deploy didn't finish. Open the deploy logs to see what failed.",
@@ -99,6 +100,17 @@ func (e *Engine) Deploy(ctx context.Context, project *db.Project) (retErr error)
 	}()
 
 	e.logMsg(ctx, project.ID, "Starting deployment...", "deploy")
+
+	// Plan cap on running projects (Admin → Plans → enforce project limits).
+	if msg, ok := e.checkProjectLimit(ctx, project); !ok {
+		e.logMsg(ctx, project.ID, msg, "error")
+		_ = e.db.CreateNotification(context.Background(), project.UserID, "warning",
+			fmt.Sprintf("Deploy blocked — %s", project.Name), msg, "/billing")
+		if project.Status != "running" && project.Status != "building" {
+			_ = e.db.UpdateProjectStatus(ctx, project.ID, "stopped", "", 0)
+		}
+		return ErrProjectLimit
+	}
 
 	// Determine if deploying locally or to a remote server.
 	// This must happen BEFORE updating project status so we know whether the

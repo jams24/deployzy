@@ -62,8 +62,8 @@ func (s *Server) handleProjectTerminalWS(w http.ResponseWriter, r *http.Request)
 	}
 	// Same paid gate as live logs (admins exempt). The web shell is a
 	// debugging power-tool, so it rides the same feature flag.
-	if !isAdmin && !s.isFeatureAllowedForUser(r.Context(), claims.UserID, "live_logs") {
-		http.Error(w, "web terminal requires a paid plan", http.StatusPaymentRequired)
+	if !isAdmin && !s.isFeatureAllowedForUser(r.Context(), claims.UserID, "terminal") {
+		http.Error(w, "web terminal isn't on your plan", http.StatusPaymentRequired)
 		return
 	}
 	if s.deployer == nil {

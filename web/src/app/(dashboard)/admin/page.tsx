@@ -38,6 +38,7 @@ const OverviewDashboard = dynamic(() => import("@/components/admin/overview-dash
 const PaymentsDashboard = dynamic(() => import("@/components/admin/payments-dashboard").then((m) => m.PaymentsDashboard), { loading: () => <TabSkeleton />, ssr: false });
 const EmailValidatorDashboard = dynamic(() => import("@/components/admin/email-validator-dashboard").then((m) => m.EmailValidatorDashboard), { loading: () => <TabSkeleton />, ssr: false });
 const SandboxesAdmin = dynamic(() => import("@/components/admin/sandboxes-admin").then((m) => m.SandboxesAdmin), { loading: () => <TabSkeleton />, ssr: false });
+const ProjectLimitsAdmin = dynamic(() => import("@/components/admin/project-limits-admin").then((m) => m.ProjectLimitsAdmin), { loading: () => <TabSkeleton />, ssr: false });
 const WebsiteAnalytics = dynamic(() => import("@/components/website-analytics").then((m) => m.WebsiteAnalytics), { loading: () => <TabSkeleton />, ssr: false });
 
 type Tab = "overview" | "analytics" | "density" | "website" | "seo" | "plans" | "users" | "projects" | "databases" | "orphans" | "sessions" | "infra" | "backups" | "broadcast" | "announcement" | "vpn" | "ai" | "ai-usage" | "bans" | "abuse" | "email" | "payments" | "feedback" | "sandboxes";
@@ -320,7 +321,7 @@ interface PlanLimitRow {
   allow_previews: boolean; allow_release_cmd: boolean; allow_health_checks: boolean;
   allow_private_repos: boolean; allow_tcp_tunnels: boolean; allow_custom_events: boolean;
   allow_live_logs: boolean; allow_telegram: boolean; allow_advanced_databases: boolean;
-  allow_db_migration: boolean; allow_sandboxes: boolean; max_sandboxes: number;
+  allow_db_migration: boolean; allow_sandboxes: boolean; max_sandboxes: number; allow_terminal: boolean;
 }
 
 interface PlatformAnalytics {
@@ -3555,6 +3556,7 @@ export default function AdminPage() {
       {/* ── PLANS TAB ─────────────────────────────────────────────────────── */}
       {tab === "plans" && (
         <div className="space-y-4">
+          <ProjectLimitsAdmin />
           <p className="text-sm text-muted-foreground">
             Edit what each plan allows. Changes apply on the next check — no restart or
             redeploy needed. Use <span className="font-mono text-foreground">-1</span> for unlimited.
@@ -3718,6 +3720,7 @@ export default function AdminPage() {
                         ["allow_advanced_databases", "Redis/Mongo/MySQL"],
                         ["allow_db_migration", "DB migration"],
                         ["allow_sandboxes", "Sandboxes"],
+                        ["allow_terminal", "Web terminal"],
                       ] as [keyof PlanLimitRow, string][]).map(([key, label]) => (
                         <button
                           key={key}

@@ -5,7 +5,8 @@
 // The interactive shell (Terminal) also lives here since it's log-adjacent.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DownloadSimpleIcon, PauseIcon, PlayIcon, ScrollIcon, TerminalWindowIcon } from "@phosphor-icons/react";
+import Link from "next/link";
+import { DownloadSimpleIcon, LockKeyIcon, PauseIcon, PlayIcon, ScrollIcon, TerminalWindowIcon } from "@phosphor-icons/react";
 import { TerminalModal } from "@/components/terminal-modal";
 import { useProject } from "@/components/project/project-context";
 import { API, headers, type DeployLog, type LiveLog } from "@/components/project/project-shared";
@@ -21,6 +22,16 @@ export default function ProjectLogsPage() {
   const hasContainer = !!p.container_id && (p.status === "running" || p.status === "crashed");
   const [mode, setMode] = useState<Mode>("deploy");
   const [terminalOpen, setTerminalOpen] = useState(false);
+  // The web terminal is a paid-plan feature (plan flag allow_terminal).
+  const [terminalAllowed, setTerminalAllowed] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch(`${API}/api/v1/users/me/limits`, { headers: headers() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive && d) setTerminalAllowed(!!d.is_admin || !!d.limits?.allow_terminal); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   // ── Deploy logs (polled) ──
   const [logs, setLogs] = useState<DeployLog[]>([]);
@@ -133,10 +144,15 @@ export default function ProjectLogsPage() {
             { id: "live", label: <><TerminalWindowIcon className="h-3.5 w-3.5" /> Live output{liveOn && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand" />}</> },
           ]}
         />
-        {running && (
+        {running && terminalAllowed === true && (
           <button type="button" onClick={() => setTerminalOpen(true)} className="pill pill-line pill-sm w-full sm:w-auto">
             <TerminalWindowIcon className="h-4 w-4" /> Open terminal
           </button>
+        )}
+        {running && terminalAllowed === false && (
+          <Link href="/billing" title="The web terminal is on paid plans" className="pill pill-line pill-sm w-full text-muted-foreground sm:w-auto">
+            <LockKeyIcon className="h-4 w-4" /> Terminal · Upgrade
+          </Link>
         )}
       </div>
 

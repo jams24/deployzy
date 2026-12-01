@@ -407,6 +407,8 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 				r.Get("/plans", s.handleAdminListPlans)
 				r.Put("/plans/{plan}", s.handleAdminUpdatePlan)
 				r.Get("/sandboxes", s.handleAdminListSandboxes)
+				r.Get("/project-limits", s.handleAdminProjectLimits)
+				r.Put("/project-limits", s.handleAdminSetProjectLimits)
 
 				// Platform-wide build concurrency (protects the host)
 				r.Get("/build-config", s.handleAdminGetBuildConfig)

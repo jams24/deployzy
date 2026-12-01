@@ -157,6 +157,8 @@ func IsFeatureAllowed(ctx context.Context, database *db.DB, user *auth.Authentic
 		return limits.AllowDBMigration
 	case "sandboxes":
 		return limits.AllowSandboxes
+	case "terminal":
+		return limits.AllowTerminal
 	}
 	return false
 }

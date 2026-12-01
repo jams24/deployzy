@@ -45,6 +45,7 @@ type PlanLimit struct {
 	AllowDBMigration       bool    `json:"allow_db_migration"`
 	AllowSandboxes         bool    `json:"allow_sandboxes"`
 	MaxSandboxes           int     `json:"max_sandboxes"`
+	AllowTerminal          bool    `json:"allow_terminal"`
 }
 
 // Unlimited reports whether a numeric limit field is set to "unlimited" (-1).
@@ -97,7 +98,8 @@ func (d *DB) GetPlanLimits(ctx context.Context, plan string) (*PlanLimit, error)
 		        allow_previews, allow_release_cmd, allow_health_checks, allow_private_repos,
 		        allow_tcp_tunnels, allow_custom_events, allow_live_logs, allow_telegram,
 		        COALESCE(allow_advanced_databases, true), COALESCE(allow_db_migration, false),
-		        COALESCE(allow_sandboxes, false), COALESCE(max_sandboxes, 0)
+		        COALESCE(allow_sandboxes, false), COALESCE(max_sandboxes, 0),
+		        COALESCE(allow_terminal, false)
 		 FROM plan_limits WHERE plan = $1`,
 		plan,
 	).Scan(
@@ -111,6 +113,7 @@ func (d *DB) GetPlanLimits(ctx context.Context, plan string) (*PlanLimit, error)
 		&pl.AllowTCPTunnels, &pl.AllowCustomEvents, &pl.AllowLiveLogs, &pl.AllowTelegram,
 		&pl.AllowAdvancedDatabases, &pl.AllowDBMigration,
 		&pl.AllowSandboxes, &pl.MaxSandboxes,
+		&pl.AllowTerminal,
 	)
 	if err == pgx.ErrNoRows {
 		// Unknown plan → conservative free defaults so the user still
@@ -360,7 +363,7 @@ func (d *DB) UpdatePlanLimits(ctx context.Context, pl *PlanLimit) error {
 		  allow_private_repos = $24, allow_tcp_tunnels = $25, allow_custom_events = $26,
 		  allow_live_logs = $27, allow_telegram = $28, allow_advanced_databases = $29,
 		  allow_db_migration = $30, max_db_size_mb = $31, monthly_ai_credits = $32,
-		  allow_sandboxes = $33, max_sandboxes = $34
+		  allow_sandboxes = $33, max_sandboxes = $34, allow_terminal = $35
 		WHERE plan = $1`,
 		pl.Plan,
 		pl.MaxSubdomains, pl.MaxTunnels, pl.MaxRate,
@@ -375,7 +378,7 @@ func (d *DB) UpdatePlanLimits(ctx context.Context, pl *PlanLimit) error {
 		pl.AllowPrivateRepos, pl.AllowTCPTunnels, pl.AllowCustomEvents,
 		pl.AllowLiveLogs, pl.AllowTelegram, pl.AllowAdvancedDatabases,
 		pl.AllowDBMigration, pl.MaxDBSizeMB, pl.MonthlyAICredits,
-		pl.AllowSandboxes, pl.MaxSandboxes,
+		pl.AllowSandboxes, pl.MaxSandboxes, pl.AllowTerminal,
 	)
 	return err
 }

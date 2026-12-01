@@ -413,6 +413,10 @@ func main() {
 			sandboxReaper := deploy.NewSandboxReaper(database, deployEngine, log)
 			go sandboxReaper.Start(context.Background())
 
+			// Project-limit enforcer — stops running projects beyond a plan's
+			// cap (only while app_settings.enforce_project_limits = "true").
+			go deploy.NewProjectLimitEnforcer(database, deployEngine, log).Start(context.Background())
+
 			// Registry build-cache GC — reclaims blobs orphaned when each build
 			// overwrites a project's :buildcache tag. No-op unless a registry is
 			// configured (REGISTRY_URL/USER/PASS).

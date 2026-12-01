@@ -79,9 +79,62 @@ func (s *Server) handleAdminUpdatePlan(w http.ResponseWriter, r *http.Request) {
 			if n := deploy.StopPlanRevokedSandboxes(ctx, s.db, s.deployer, s.log); n > 0 {
 				s.log.Info().Int("count", n).Str("plan", plan).Msg("stopped sandboxes after plan change")
 			}
+			if n := deploy.EnforceProjectLimits(ctx, s.db, s.deployer, s.log); n > 0 {
+				s.log.Info().Int("count", n).Str("plan", plan).Msg("stopped projects over cap after plan change")
+			}
 		}()
 	}
 
 	updated, _ := s.db.GetPlanLimits(r.Context(), plan)
 	writeJSON(w, http.StatusOK, updated)
+}
+
+// handleAdminProjectLimits returns the enforcement switch and the projects it
+// stops (or would stop, while off): running projects beyond their owner's cap.
+func (s *Server) handleAdminProjectLimits(w http.ResponseWriter, r *http.Request) {
+	over, err := s.db.ListOverCapProjects(r.Context())
+	if err != nil {
+		s.log.Error().Err(err).Msg("admin: list over-cap projects")
+		writeError(w, http.StatusInternalServerError, "failed to list projects over their plan cap")
+		return
+	}
+	users := map[string]bool{}
+	for _, p := range over {
+		users[p.UserID] = true
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"enabled":  deploy.ProjectLimitsEnforced(r.Context(), s.db),
+		"over_cap": over,
+		"users":    len(users),
+	})
+}
+
+// handleAdminSetProjectLimits flips the switch. Turning it on stops every
+// over-cap project right away (in the background).
+func (s *Server) handleAdminSetProjectLimits(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	val := "false"
+	if body.Enabled {
+		val = "true"
+	}
+	if err := s.db.SetSetting(r.Context(), deploy.SettingEnforceProjectLimits, val); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to save setting")
+		return
+	}
+	s.log.Info().Bool("enabled", body.Enabled).Msg("admin: project limit enforcement changed")
+	if body.Enabled && s.deployer != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+			defer cancel()
+			n := deploy.EnforceProjectLimits(ctx, s.db, s.deployer, s.log)
+			s.log.Info().Int("count", n).Msg("project limit enforcement: initial sweep done")
+		}()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": body.Enabled})
 }
