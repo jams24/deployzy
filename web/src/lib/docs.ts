@@ -79,6 +79,30 @@ export const allPages = categories.flatMap((cat) =>
   cat.pages.map((p) => ({ ...p, category: cat.name }))
 );
 
+// Top-level doc tabs (Brimble-style). The sidebar shows one tab's sections at a
+// time; Documentation / API Reference / SDKs switch between groups of categories
+// above it. The active tab is derived from the current page's category, so tabs
+// are plain links with no local state.
+export interface DocTab {
+  name: string;
+  categories: string[];
+}
+
+export const docTabs: DocTab[] = [
+  { name: "Documentation", categories: ["Getting Started", "CLI", "Guides"] },
+  { name: "API Reference", categories: ["API Reference"] },
+  { name: "SDKs", categories: ["SDKs"] },
+];
+
+export function getTabForCategory(category?: string): DocTab {
+  return docTabs.find((t) => !!category && t.categories.includes(category)) ?? docTabs[0];
+}
+
+export function firstSlugOfTab(tab: DocTab): string {
+  const firstCat = categories.find((c) => c.name === tab.categories[0]);
+  return firstCat?.pages[0]?.slug ?? "introduction";
+}
+
 export function getDoc(slug: string): DocPage | null {
   return docs[slug] || null;
 }

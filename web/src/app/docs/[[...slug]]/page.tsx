@@ -7,11 +7,15 @@ import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import {
   categories,
+  docTabs,
+  getTabForCategory,
+  firstSlugOfTab,
   getDoc,
   getAdjacentPages,
   searchDocs,
   getDocMarkdown,
   type DocPage,
+  type DocTab,
   type DocSearchHit,
 } from "@/lib/docs";
 import { Navbar } from "@/components/marketing/navbar";
@@ -40,6 +44,7 @@ import {
   FileText,
   Sparkles,
   MessageSquare,
+  List,
 } from "lucide-react";
 
 const categoryIcons: Record<string, React.ReactNode> = {
@@ -83,6 +88,7 @@ export default function DocsPage({
   const docSlug = slug?.join("/") || "introduction";
   const doc = getDoc(docSlug);
   const adjacent = getAdjacentPages(docSlug);
+  const activeTab = getTabForCategory(doc?.category);
 
   const [mobileNav, setMobileNav] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -126,14 +132,16 @@ export default function DocsPage({
           </div>
           {mobileNav && (
             <div className="max-h-[calc(100dvh-8rem)] overflow-y-auto border-t pb-6 pt-4" onClick={() => setMobileNav(false)}>
-              <DocsSidebar pathname={pathname} />
+              <DocsTabs activeTab={activeTab} />
+              <DocsSidebar pathname={pathname} activeTab={activeTab} />
             </div>
           )}
         </div>
 
         <div className="mx-auto flex w-full max-w-[1400px] overflow-x-clip">
           {/* Desktop sidebar */}
-          <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-72 shrink-0 overflow-y-auto border-r py-6 lg:block">
+          <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-72 shrink-0 overflow-y-auto border-r pb-6 pt-5 lg:block">
+            <DocsTabs activeTab={activeTab} />
             <div className="mb-5 px-4">
               <button
                 type="button"
@@ -145,7 +153,7 @@ export default function DocsPage({
                 <kbd className="rounded border bg-background px-1.5 py-px font-mono text-[10.5px]">⌘K</kbd>
               </button>
             </div>
-            <DocsSidebar pathname={pathname} />
+            <DocsSidebar pathname={pathname} activeTab={activeTab} />
           </aside>
 
           {/* Content */}
@@ -227,15 +235,45 @@ export default function DocsPage({
   );
 }
 
-function DocsSidebar({ pathname }: { pathname: string }) {
+// Brimble-style top tabs above the sidebar: Documentation / API Reference / SDKs.
+// The active tab comes from the current page's category, so these are plain
+// links with an underlined active state (no local state to keep in sync).
+function DocsTabs({ activeTab }: { activeTab: DocTab }) {
+  const base = useDocsBase();
+  return (
+    <div className="mb-5 flex items-center gap-5 overflow-x-auto border-b px-4">
+      {docTabs.map((tab) => {
+        const active = tab.name === activeTab.name;
+        return (
+          <Link
+            key={tab.name}
+            href={`${base}/${firstSlugOfTab(tab)}`}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "relative -mb-px whitespace-nowrap border-b-2 pb-2.5 pt-0.5 text-[14px] tracking-[-0.01em] transition-colors",
+              active
+                ? "border-brand font-semibold text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {tab.name}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function DocsSidebar({ pathname, activeTab }: { pathname: string; activeTab: DocTab }) {
   const base = useDocsBase();
   const home = base || "/";
+  const cats = categories.filter((c) => activeTab.categories.includes(c.name));
   return (
     <nav aria-label="Documentation" className="px-3 lg:px-4">
-      {categories.map((cat) => (
-        <div key={cat.name} className="mb-6">
-          <p className="eyebrow mb-2 flex items-center gap-2 px-3">
-            <span className="text-brand">{categoryIcons[cat.icon]}</span>
+      {cats.map((cat, idx) => (
+        <div key={cat.name} className={cn("mb-5", idx > 0 && "mt-5 border-t pt-5")}>
+          <p className="mb-2 flex items-center gap-2 px-3 text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+            <span className="text-foreground/80">{categoryIcons[cat.icon]}</span>
             {cat.name}
           </p>
           <ul className="space-y-px">
@@ -248,9 +286,9 @@ function DocsSidebar({ pathname }: { pathname: string }) {
                     href={href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "relative flex items-center rounded-lg px-3 py-2 text-[14.5px] transition-colors lg:py-1.5 lg:text-[13.5px]",
+                      "flex items-center rounded-lg px-3 py-2 text-[14.5px] transition-colors lg:py-[7px] lg:text-[13.5px]",
                       active
-                        ? "bg-brand/[0.08] font-medium text-brand before:absolute before:inset-y-1.5 before:left-0 before:w-[2px] before:rounded-full before:bg-brand"
+                        ? "bg-brand/[0.12] font-medium text-brand"
                         : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                     )}
                   >
@@ -302,7 +340,10 @@ function TableOfContents({ content }: { content: string }) {
 
   return (
     <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-60 shrink-0 overflow-y-auto py-12 pr-6 xl:block">
-      <p className="eyebrow mb-3">On this page</p>
+      <p className="mb-3 flex items-center gap-2 text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+        <List className="h-3.5 w-3.5 text-foreground/70" />
+        On this page
+      </p>
       <ul className="space-y-0.5 border-l">
         {headings.map((h) => (
           <li key={h.id}>
@@ -328,7 +369,7 @@ function TableOfContents({ content }: { content: string }) {
 function DocContent({ doc, showHome }: { doc: DocPage; showHome?: boolean }) {
   return (
     <article>
-      <h1 className="text-[clamp(2rem,4.2vw,2.75rem)] font-semibold leading-[1.05] tracking-[-0.04em] text-balance">{doc.title}</h1>
+      <h1 className="text-[clamp(2rem,4.2vw,2.75rem)] font-bold leading-[1.05] tracking-[-0.04em] text-balance">{doc.title}</h1>
       <p className="mt-3 text-[17px] leading-relaxed text-muted-foreground sm:text-[18px]">{doc.description}</p>
       {showHome && <DocsHome />}
       <div className="mt-10">
@@ -601,7 +642,7 @@ function MarkdownRenderer({ content }: { content: string }) {
             <h2
               key={i}
               id={id}
-              className="group mb-1 mt-14 flex scroll-mt-32 items-center gap-2 text-[22px] font-semibold tracking-[-0.025em]"
+              className="group mb-1 mt-14 flex scroll-mt-32 items-center gap-2 text-[22px] font-bold tracking-[-0.025em]"
             >
               {text}
               <a href={`#${id}`} aria-label="Link to this section" className="text-brand opacity-0 transition-opacity group-hover:opacity-70">
