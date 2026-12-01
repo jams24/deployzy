@@ -135,17 +135,14 @@ export default function DocsPage({
           <main className="min-w-0 flex-1 px-5 py-8 sm:px-8 lg:px-14 lg:py-12 xl:px-16">
             {doc ? (
               <>
-                {/* Breadcrumb + page actions */}
-                <div className="mb-6 flex items-center justify-between gap-3">
-                  <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground lg:flex">
-                    <Link href={base || "/"} className="shrink-0 transition-colors hover:text-foreground">
-                      Docs
-                    </Link>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-50" />
-                    <span className="shrink-0">{doc.category}</span>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-50" />
-                    <span className="truncate text-foreground">{doc.title}</span>
-                  </nav>
+                {/* Category eyebrow (links to the section) + page actions */}
+                <div className="mb-3 flex items-start justify-between gap-3">
+                  <Link
+                    href={`${base}/${categories.find((c) => c.name === doc.category)?.pages[0]?.slug ?? "introduction"}`}
+                    className="min-w-0 truncate text-[14px] font-semibold text-brand transition-opacity hover:opacity-80"
+                  >
+                    {doc.category}
+                  </Link>
                   <PageActions slug={docSlug} />
                 </div>
 
@@ -236,7 +233,7 @@ function DocsSidebar({ pathname }: { pathname: string }) {
                     className={cn(
                       "relative flex items-center rounded-lg px-3 py-2 text-[14.5px] transition-colors lg:py-1.5 lg:text-[13.5px]",
                       active
-                        ? "bg-muted font-medium text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-[2px] before:rounded-full before:bg-brand"
+                        ? "bg-brand/[0.08] font-medium text-brand before:absolute before:inset-y-1.5 before:left-0 before:w-[2px] before:rounded-full before:bg-brand"
                         : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                     )}
                   >
