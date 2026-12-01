@@ -75,8 +75,10 @@ func (s *Server) handleCreateFeedback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		typ := strings.ToLower(strings.TrimSpace(a.Type))
-		// Only inline images or plain-text logs — never arbitrary payloads.
-		if !strings.HasPrefix(typ, "image/") && !strings.HasPrefix(typ, "text/") && typ != "" {
+		// Only raster images or plain-text logs — never arbitrary payloads.
+		// Blocks text/html and image/svg+xml, which can carry markup/script an
+		// admin might open from the review tab.
+		if typ == "image/svg+xml" || (!strings.HasPrefix(typ, "image/") && typ != "text/plain" && typ != "") {
 			continue
 		}
 		name := strings.TrimSpace(a.Name)

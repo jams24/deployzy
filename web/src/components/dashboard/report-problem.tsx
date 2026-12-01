@@ -81,7 +81,8 @@ function ReportModal({ onClose }: { onClose: () => void }) {
     const picked: Att[] = [];
     for (const file of Array.from(list)) {
       if (atts.length + picked.length >= MAX_FILES) { setErr(`Up to ${MAX_FILES} files.`); break; }
-      if (!/^(image\/|text\/)/.test(file.type)) { setErr("Only images or log/text files."); continue; }
+      const okType = (t: string) => (t.startsWith("image/") && t !== "image/svg+xml") || t === "text/plain";
+      if (!okType(file.type)) { setErr("Only images (PNG/JPG/GIF/WebP) or plain-text logs."); continue; }
       if (file.size > MAX_BYTES) { setErr(`“${file.name}” is over 2 MB.`); continue; }
       try { picked.push(await readFile(file)); } catch { setErr("Couldn’t read that file."); }
     }
@@ -189,7 +190,7 @@ function ReportModal({ onClose }: { onClose: () => void }) {
                     <span className="text-[12px] text-muted-foreground">Images or log files — up to {MAX_FILES}, 2 MB each</span>
                   </button>
                 )}
-                <input ref={fileRef} type="file" multiple accept="image/*,text/*,.log,.txt" className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+                <input ref={fileRef} type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,text/plain,.log,.txt" className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
 
                 {atts.length > 0 && (
                   <ul className="mt-2 space-y-1.5">
