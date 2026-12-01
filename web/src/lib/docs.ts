@@ -91,6 +91,60 @@ export function getAdjacentPages(slug: string) {
   };
 }
 
+export interface DocSearchHit {
+  slug: string;
+  title: string;
+  category: string;
+  description: string;
+  snippet: string;
+}
+
+// Full-text-ish search over every doc's title, description and body. Ranks
+// title matches first, then description, then body; returns a short snippet
+// centred on the match so results are scannable. Runs client-side (the whole
+// docs set already ships in the bundle) — no network, instant as you type.
+export function searchDocs(query: string, limit = 12): DocSearchHit[] {
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return [];
+  const hits: (DocSearchHit & { rank: number })[] = [];
+  for (const p of allPages) {
+    const doc = docs[p.slug];
+    if (!doc) continue;
+    const title = doc.title.toLowerCase();
+    const desc = doc.description.toLowerCase();
+    const body = doc.content.toLowerCase();
+    const inTitle = title.includes(q);
+    const inDesc = desc.includes(q);
+    const bodyIdx = body.indexOf(q);
+    if (!inTitle && !inDesc && bodyIdx < 0) continue;
+    let snippet = doc.description;
+    if (bodyIdx >= 0 && !inTitle && !inDesc) {
+      const start = Math.max(0, bodyIdx - 36);
+      snippet =
+        (start > 0 ? "…" : "") +
+        doc.content.slice(start, bodyIdx + q.length + 64).replace(/[`#>*\n|]/g, " ").replace(/\s+/g, " ").trim() +
+        "…";
+    }
+    hits.push({
+      slug: p.slug,
+      title: doc.title,
+      category: p.category,
+      description: doc.description,
+      snippet,
+      rank: inTitle ? 0 : inDesc ? 1 : 2,
+    });
+  }
+  hits.sort((a, b) => a.rank - b.rank);
+  return hits.slice(0, limit).map(({ rank, ...h }) => h);
+}
+
+// Raw markdown for a page (used by the "Copy page" / "Open in ChatGPT" actions).
+export function getDocMarkdown(slug: string): string {
+  const doc = docs[slug];
+  if (!doc) return "";
+  return `# ${doc.title}\n\n${doc.description}\n\n${doc.content}`;
+}
+
 // ─────────────────────────────────────────────────────────
 // Page content
 // ─────────────────────────────────────────────────────────

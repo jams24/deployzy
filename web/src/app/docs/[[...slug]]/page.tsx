@@ -1,14 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { use, useState, useEffect, useMemo } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { use, useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import {
   categories,
   getDoc,
   getAdjacentPages,
+  searchDocs,
+  getDocMarkdown,
   type DocPage,
+  type DocSearchHit,
 } from "@/lib/docs";
 import { Navbar } from "@/components/marketing/navbar";
 import {
@@ -26,6 +30,12 @@ import {
   Hash,
   ChevronDown,
   Info,
+  Search,
+  X,
+  CornerDownLeft,
+  FileText,
+  Sparkles,
+  MessageSquare,
 } from "lucide-react";
 
 const categoryIcons: Record<string, React.ReactNode> = {
@@ -34,6 +44,14 @@ const categoryIcons: Record<string, React.ReactNode> = {
   code: <Code className="h-3.5 w-3.5" />,
   package: <Package className="h-3.5 w-3.5" />,
   book: <BookOpen className="h-3.5 w-3.5" />,
+};
+
+const categoryBigIcons: Record<string, React.ReactNode> = {
+  rocket: <Rocket className="h-5 w-5" />,
+  terminal: <Terminal className="h-5 w-5" />,
+  code: <Code className="h-5 w-5" />,
+  package: <Package className="h-5 w-5" />,
+  book: <BookOpen className="h-5 w-5" />,
 };
 
 export default function DocsPage({
@@ -48,25 +66,45 @@ export default function DocsPage({
   const adjacent = getAdjacentPages(docSlug);
 
   const [mobileNav, setMobileNav] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const isHome = docSlug === "introduction";
+
+  // ⌘K / Ctrl-K opens docs search from anywhere on the docs site.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
     <>
       <Navbar />
+      {searchOpen && <DocsSearch onClose={() => setSearchOpen(false)} />}
       <div className="pt-16">
-        {/* Mobile: current section bar that opens the full docs nav */}
+        {/* Mobile: current section bar + search */}
         <div className="frost sticky top-16 z-30 border-b lg:hidden">
-          <button
-            type="button"
-            onClick={() => setMobileNav((v) => !v)}
-            aria-expanded={mobileNav}
-            className="flex w-full items-center gap-2 px-5 py-3 text-left text-[14px]"
-          >
-            <BookOpen className="h-4 w-4 shrink-0 text-brand" />
-            <span className="shrink-0 text-muted-foreground">{doc?.category || "Docs"}</span>
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
-            <span className="truncate font-medium">{doc?.title || "Navigation"}</span>
-            <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 transition-transform duration-200", mobileNav && "rotate-180")} />
-          </button>
+          <div className="flex items-center gap-2 px-3 py-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileNav((v) => !v)}
+              aria-expanded={mobileNav}
+              className="flex min-w-0 flex-1 items-center gap-2 text-left text-[14px]"
+            >
+              <BookOpen className="h-4 w-4 shrink-0 text-brand" />
+              <span className="shrink-0 text-muted-foreground">{doc?.category || "Docs"}</span>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+              <span className="truncate font-medium">{doc?.title || "Navigation"}</span>
+              <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 transition-transform duration-200", mobileNav && "rotate-180")} />
+            </button>
+            <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search docs" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border text-muted-foreground">
+              <Search className="h-4 w-4" />
+            </button>
+          </div>
           {mobileNav && (
             <div className="max-h-[calc(100dvh-8rem)] overflow-y-auto border-t pb-6 pt-4" onClick={() => setMobileNav(false)}>
               <DocsSidebar pathname={pathname} />
@@ -76,7 +114,18 @@ export default function DocsPage({
 
         <div className="mx-auto flex w-full max-w-[1400px] overflow-x-clip">
           {/* Desktop sidebar */}
-          <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-72 shrink-0 overflow-y-auto border-r py-8 lg:block">
+          <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-72 shrink-0 overflow-y-auto border-r py-6 lg:block">
+            <div className="mb-5 px-4">
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                className="flex h-9 w-full items-center gap-2 rounded-xl border bg-muted/40 px-3 text-[13.5px] text-muted-foreground transition-colors hover:border-brand/40 hover:text-foreground"
+              >
+                <Search className="h-3.5 w-3.5" />
+                <span className="flex-1 text-left">Search docs…</span>
+                <kbd className="rounded border bg-background px-1.5 py-px font-mono text-[10.5px]">⌘K</kbd>
+              </button>
+            </div>
             <DocsSidebar pathname={pathname} />
           </aside>
 
@@ -84,18 +133,21 @@ export default function DocsPage({
           <main className="min-w-0 flex-1 px-5 py-8 sm:px-8 lg:px-14 lg:py-12 xl:px-16">
             {doc ? (
               <>
-                {/* Breadcrumb */}
-                <nav aria-label="Breadcrumb" className="mb-6 hidden items-center gap-1.5 text-[13px] text-muted-foreground lg:flex">
-                  <Link href="/docs" className="transition-colors hover:text-foreground">
-                    Docs
-                  </Link>
-                  <ChevronRight className="h-3.5 w-3.5 opacity-50" />
-                  <span>{doc.category}</span>
-                  <ChevronRight className="h-3.5 w-3.5 opacity-50" />
-                  <span className="text-foreground">{doc.title}</span>
-                </nav>
+                {/* Breadcrumb + page actions */}
+                <div className="mb-6 flex items-center justify-between gap-3">
+                  <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground lg:flex">
+                    <Link href="/docs" className="shrink-0 transition-colors hover:text-foreground">
+                      Docs
+                    </Link>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-50" />
+                    <span className="shrink-0">{doc.category}</span>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-50" />
+                    <span className="truncate text-foreground">{doc.title}</span>
+                  </nav>
+                  <PageActions slug={docSlug} />
+                </div>
 
-                <DocContent doc={doc} />
+                <DocContent doc={doc} showHome={isHome} />
 
                 {/* Prev / next */}
                 <div className="mt-14 grid gap-3 border-t pt-8 sm:grid-cols-2">
@@ -255,15 +307,213 @@ function TableOfContents({ content }: { content: string }) {
   );
 }
 
-function DocContent({ doc }: { doc: DocPage }) {
+function DocContent({ doc, showHome }: { doc: DocPage; showHome?: boolean }) {
   return (
     <article>
       <h1 className="text-[clamp(2rem,4.2vw,2.75rem)] font-semibold leading-[1.05] tracking-[-0.04em] text-balance">{doc.title}</h1>
       <p className="mt-3 text-[17px] leading-relaxed text-muted-foreground sm:text-[18px]">{doc.description}</p>
+      {showHome && <DocsHome />}
       <div className="mt-10">
         <MarkdownRenderer content={doc.content} />
       </div>
     </article>
+  );
+}
+
+// Beginner "start here" hub, shown on the Introduction page: a card per section
+// with its first page as the primary jump-in link, so a newcomer sees the whole
+// map at a glance instead of only the intro prose.
+function DocsHome() {
+  return (
+    <div className="mt-10">
+      <div className="grid gap-3.5 sm:grid-cols-2">
+        {categories.map((cat) => (
+          <div key={cat.name} className="panel group flex flex-col p-5 transition-colors hover:border-brand/40">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand/[0.1] text-brand">
+                {categoryBigIcons[cat.icon]}
+              </span>
+              <h3 className="text-[15.5px] font-semibold">{cat.name}</h3>
+            </div>
+            <ul className="mt-3.5 space-y-1.5">
+              {cat.pages.slice(0, 4).map((p) => (
+                <li key={p.slug}>
+                  <Link
+                    href={`/docs/${p.slug}`}
+                    className="flex items-center gap-1.5 text-[14px] text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <ArrowRight className="h-3.5 w-3.5 text-brand/70 transition-transform group-hover:translate-x-0.5" />
+                    {p.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ⌘K docs search — full-text over titles, descriptions and bodies, with
+// keyboard navigation and a snippet per hit. Portalled to <body>.
+function DocsSearch({ onClose }: { onClose: () => void }) {
+  const router = useRouter();
+  const [q, setQ] = useState("");
+  const [active, setActive] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const hits = useMemo<DocSearchHit[]>(() => searchDocs(q), [q]);
+
+  useEffect(() => { inputRef.current?.focus(); }, []);
+  useEffect(() => { setActive(0); }, [q]);
+
+  const go = useCallback((slug: string) => {
+    router.push(`/docs/${slug}`);
+    onClose();
+  }, [router, onClose]);
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") { onClose(); return; }
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, hits.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+    else if (e.key === "Enter" && hits[active]) { e.preventDefault(); go(hits[active].slug); }
+  };
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[70] flex items-start justify-center bg-black/40 p-4 pt-[12vh] backdrop-blur-sm"
+      style={{ animation: "dz-fade .15s ease both" }}
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search documentation"
+        className="w-full max-w-xl overflow-hidden rounded-2xl border bg-background shadow-2xl"
+        style={{ animation: "dz-pop .2s cubic-bezier(.2,.7,.2,1) both" }}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={onKey}
+      >
+        <div className="flex items-center gap-3 border-b px-4">
+          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <input
+            ref={inputRef}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search the docs…"
+            className="h-12 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground/70"
+          />
+          <button type="button" onClick={onClose} aria-label="Close" className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="max-h-[52vh] overflow-y-auto p-2">
+          {q.trim().length < 2 ? (
+            <p className="px-3 py-6 text-center text-[13.5px] text-muted-foreground">Type to search titles, descriptions and page content.</p>
+          ) : hits.length === 0 ? (
+            <p className="px-3 py-6 text-center text-[13.5px] text-muted-foreground">No results for “{q}”.</p>
+          ) : (
+            <ul>
+              {hits.map((h, i) => (
+                <li key={h.slug}>
+                  <button
+                    type="button"
+                    onMouseEnter={() => setActive(i)}
+                    onClick={() => go(h.slug)}
+                    className={cn(
+                      "flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
+                      active === i ? "bg-brand/[0.08]" : "hover:bg-muted/60",
+                    )}
+                  >
+                    <FileText className="mt-0.5 h-4 w-4 shrink-0 text-brand/70" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2">
+                        <span className="truncate text-[14px] font-medium">{h.title}</span>
+                        <span className="shrink-0 rounded-full bg-muted px-1.5 py-px text-[10.5px] text-muted-foreground">{h.category}</span>
+                      </span>
+                      <span className="mt-0.5 block truncate text-[12.5px] text-muted-foreground">{h.snippet}</span>
+                    </span>
+                    {active === i && <CornerDownLeft className="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3 border-t px-4 py-2 text-[11.5px] text-muted-foreground">
+          <span className="flex items-center gap-1"><kbd className="rounded border px-1 font-mono">↑↓</kbd> navigate</span>
+          <span className="flex items-center gap-1"><kbd className="rounded border px-1 font-mono">↵</kbd> open</span>
+          <span className="flex items-center gap-1"><kbd className="rounded border px-1 font-mono">esc</kbd> close</span>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+// Brimble-style page actions: copy the page as Markdown (for LLMs), or open it
+// in ChatGPT / Claude pre-loaded to answer questions about it.
+function PageActions({ slug }: { slug: string }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open]);
+
+  const pageUrl = `https://deployzy.com/docs/${slug}`;
+  const copyPage = async () => {
+    try { await navigator.clipboard.writeText(getDocMarkdown(slug)); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch {}
+  };
+  const llmPrompt = encodeURIComponent(`Read ${pageUrl} and help me with the Deployzy documentation on this page.`);
+
+  return (
+    <div ref={ref} className="relative shrink-0">
+      <div className="flex items-center">
+        <button
+          type="button"
+          onClick={copyPage}
+          className="flex h-8 items-center gap-1.5 rounded-l-lg border px-2.5 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
+        >
+          {copied ? <Check className="h-3.5 w-3.5 text-brand" /> : <Copy className="h-3.5 w-3.5" />}
+          {copied ? "Copied" : "Copy page"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-label="More page actions"
+          className="flex h-8 items-center justify-center rounded-r-lg border border-l-0 px-1.5 text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
+        </button>
+      </div>
+      {open && (
+        <div className="absolute right-0 top-[calc(100%+6px)] z-40 w-60 overflow-hidden rounded-xl border bg-popover p-1 shadow-xl">
+          <button type="button" onClick={() => { copyPage(); setOpen(false); }} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted">
+            <Copy className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <span><span className="block text-[13px] font-medium">Copy page</span><span className="block text-[11.5px] text-muted-foreground">Markdown for LLMs</span></span>
+          </button>
+          <a href={`/docs/${slug}`} target="_blank" rel="noopener" className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 transition-colors hover:bg-muted">
+            <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <span><span className="block text-[13px] font-medium">Open in new tab</span><span className="block text-[11.5px] text-muted-foreground">This page on its own</span></span>
+          </a>
+          <a href={`https://chatgpt.com/?q=${llmPrompt}`} target="_blank" rel="noopener" className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 transition-colors hover:bg-muted">
+            <MessageSquare className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <span><span className="block text-[13px] font-medium">Open in ChatGPT</span><span className="block text-[11.5px] text-muted-foreground">Ask about this page</span></span>
+          </a>
+          <a href={`https://claude.ai/new?q=${llmPrompt}`} target="_blank" rel="noopener" className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 transition-colors hover:bg-muted">
+            <Sparkles className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <span><span className="block text-[13px] font-medium">Open in Claude</span><span className="block text-[11.5px] text-muted-foreground">Ask about this page</span></span>
+          </a>
+        </div>
+      )}
+    </div>
   );
 }
 
