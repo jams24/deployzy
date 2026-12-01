@@ -176,3 +176,83 @@ func (d *DB) FailStaleProvisioningSandboxes(ctx context.Context, olderThan time.
 	}
 	return ct.RowsAffected(), nil
 }
+
+// AdminSandbox is a sandbox plus its owner, for the admin console.
+type AdminSandbox struct {
+	Sandbox
+	OwnerEmail   string `json:"owner_email"`
+	OwnerName    string `json:"owner_name"`
+	OwnerPlan    string `json:"owner_plan"`
+	OwnerIsAdmin bool   `json:"owner_is_admin"`
+	// PlanAllows is false when the owner's current plan no longer includes
+	// sandboxes (the reaper stops these on its next sweep).
+	PlanAllows bool `json:"plan_allows"`
+}
+
+// ListAllSandboxesAdmin returns every sandbox on the platform with its owner,
+// running ones first, then newest.
+func (d *DB) ListAllSandboxesAdmin(ctx context.Context) ([]*AdminSandbox, error) {
+	rows, err := d.Pool.Query(ctx, `
+		SELECT s.id, s.user_id, s.name, s.image, s.status, s.container_id, s.worker_server_id,
+		       s.memory_mb, s.cpu_limit, s.persist, COALESCE(s.error, ''), s.last_active_at,
+		       s.expires_at, s.created_at, s.updated_at,
+		       COALESCE(u.email, ''), COALESCE(u.name, ''), COALESCE(u.plan, 'free'),
+		       COALESCE(u.is_admin, false),
+		       COALESCE(u.is_admin, false) OR COALESCE(pl.allow_sandboxes, false)
+		  FROM sandboxes s
+		  LEFT JOIN users u        ON u.id = s.user_id
+		  LEFT JOIN plan_limits pl ON pl.plan = COALESCE(u.plan, 'free')
+		 ORDER BY (s.status = 'running') DESC, s.created_at DESC
+		 LIMIT 500`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []*AdminSandbox{}
+	for rows.Next() {
+		var a AdminSandbox
+		s := &a.Sandbox
+		if err := rows.Scan(&s.ID, &s.UserID, &s.Name, &s.Image, &s.Status, &s.ContainerID, &s.WorkerServerID,
+			&s.MemoryMB, &s.CPULimit, &s.Persist, &s.Error, &s.LastActiveAt, &s.ExpiresAt, &s.CreatedAt, &s.UpdatedAt,
+			&a.OwnerEmail, &a.OwnerName, &a.OwnerPlan, &a.OwnerIsAdmin, &a.PlanAllows); err != nil {
+			return nil, fmt.Errorf("scan admin sandbox: %w", err)
+		}
+		out = append(out, &a)
+	}
+	return out, rows.Err()
+}
+
+// ListPlanRevokedSandboxes returns running sandboxes whose owner's plan no
+// longer allows them: either the plan has sandboxes switched off, or the owner
+// has more running than the plan's cap (the newest ones over the cap are
+// returned; the oldest within the cap keep running). Admins are exempt.
+func (d *DB) ListPlanRevokedSandboxes(ctx context.Context) ([]*Sandbox, error) {
+	rows, err := d.Pool.Query(ctx, `
+		WITH ranked AS (
+			SELECT s.id,
+			       COALESCE(pl.allow_sandboxes, false) AS allowed,
+			       COALESCE(pl.max_sandboxes, 0)       AS cap,
+			       ROW_NUMBER() OVER (PARTITION BY s.user_id ORDER BY s.created_at ASC) AS rn
+			  FROM sandboxes s
+			  JOIN users u             ON u.id = s.user_id
+			  LEFT JOIN plan_limits pl ON pl.plan = COALESCE(u.plan, 'free')
+			 WHERE s.status IN ('running', 'provisioning')
+			   AND COALESCE(u.is_admin, false) = false
+		)
+		SELECT `+sandboxCols+` FROM sandboxes
+		 WHERE id IN (SELECT id FROM ranked WHERE NOT allowed OR (cap >= 0 AND rn > cap))
+		   AND status = 'running'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []*Sandbox{}
+	for rows.Next() {
+		s, err := scanSandbox(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan revoked sandbox: %w", err)
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}

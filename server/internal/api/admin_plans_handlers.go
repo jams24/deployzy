@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/serverme/serverme/server/internal/db"
+	"github.com/serverme/serverme/server/internal/deploy"
 )
 
 // handleAdminListPlans returns every plan_limits row for the plan editor.
@@ -67,6 +70,17 @@ func (s *Server) handleAdminUpdatePlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.Info().Str("plan", plan).Msg("plan limits updated by admin")
+
+	// Apply sandbox changes now rather than on the next reaper sweep.
+	if s.deployer != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			if n := deploy.StopPlanRevokedSandboxes(ctx, s.db, s.deployer, s.log); n > 0 {
+				s.log.Info().Int("count", n).Str("plan", plan).Msg("stopped sandboxes after plan change")
+			}
+		}()
+	}
 
 	updated, _ := s.db.GetPlanLimits(r.Context(), plan)
 	writeJSON(w, http.StatusOK, updated)

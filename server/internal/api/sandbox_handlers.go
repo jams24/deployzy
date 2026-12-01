@@ -162,6 +162,15 @@ func (s *Server) handleStartSandbox(w http.ResponseWriter, r *http.Request) {
 	if sb == nil {
 		return
 	}
+	// Restarting is gated like creating: a plan without sandboxes can't bring a
+	// stopped one back. (Running over the cap is caught by the reaper.)
+	if u := auth.GetUser(r); u.ID == sb.UserID {
+		if !billing.IsFeatureAllowed(r.Context(), s.db, u, "sandboxes") {
+			writeError(w, http.StatusPaymentRequired,
+				"Sandboxes aren't on your plan — upgrade to start this sandbox again.")
+			return
+		}
+	}
 	if s.deployer == nil {
 		writeError(w, http.StatusServiceUnavailable, "deploy engine unavailable")
 		return
@@ -201,4 +210,16 @@ func derefStr(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+// handleAdminListSandboxes lists every sandbox on the platform with its owner.
+// Admins stop/delete through the normal sandbox routes (owner-or-admin).
+func (s *Server) handleAdminListSandboxes(w http.ResponseWriter, r *http.Request) {
+	list, err := s.db.ListAllSandboxesAdmin(r.Context())
+	if err != nil {
+		s.log.Error().Err(err).Msg("admin: list sandboxes")
+		writeError(w, http.StatusInternalServerError, "failed to list sandboxes")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sandboxes": list})
 }

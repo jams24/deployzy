@@ -62,6 +62,10 @@ func (s *SandboxReaper) sweep(ctx context.Context) {
 		s.log.Info().Int64("count", n).Msg("failed stale provisioning sandboxes")
 	}
 
+	// Stop sandboxes the owner's plan no longer covers (sandboxes switched off
+	// for the plan, the cap lowered, or the user downgraded).
+	StopPlanRevokedSandboxes(ctx, s.db, s.engine, s.log)
+
 	// Stop idle / expired running sandboxes.
 	idleCutoff := time.Now().Add(-sandboxIdleAfter)
 	reapable, err := s.db.ListReapableSandboxes(ctx, idleCutoff)
@@ -94,4 +98,31 @@ func (s *SandboxReaper) sweep(ctx context.Context) {
 			s.log.Info().Str("sandbox", sb.ID).Msg("deleted long-stopped sandbox")
 		}
 	}
+}
+
+// StopPlanRevokedSandboxes stops every running sandbox whose owner's plan no
+// longer allows it. Called by the reaper each sweep and right after an admin
+// edits a plan, so switching sandboxes off takes effect immediately.
+func StopPlanRevokedSandboxes(ctx context.Context, database *db.DB, engine *Engine, log zerolog.Logger) int {
+	if engine == nil {
+		return 0
+	}
+	revoked, err := database.ListPlanRevokedSandboxes(ctx)
+	if err != nil {
+		log.Warn().Err(err).Msg("list plan-revoked sandboxes failed")
+		return 0
+	}
+	stopped := 0
+	for _, sb := range revoked {
+		if err := engine.StopSandbox(ctx, sb); err != nil {
+			log.Warn().Err(err).Str("sandbox", sb.ID).Msg("stop plan-revoked sandbox failed")
+		}
+		if err := database.UpdateSandboxStatus(ctx, sb.ID, "stopped", "Stopped: sandboxes are not included in your current plan."); err != nil {
+			log.Warn().Err(err).Str("sandbox", sb.ID).Msg("mark plan-revoked sandbox stopped failed")
+			continue
+		}
+		stopped++
+		log.Info().Str("sandbox", sb.ID).Str("user", sb.UserID).Msg("stopped sandbox: no longer on owner's plan")
+	}
+	return stopped
 }

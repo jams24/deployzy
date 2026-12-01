@@ -162,7 +162,7 @@ export default function SandboxesPage() {
 
       {loading ? (
         <div className="flex justify-center py-20 text-muted-foreground"><CircleNotchIcon className="h-6 w-6 animate-spin" /></div>
-      ) : gated ? (
+      ) : gated && sandboxes.length === 0 ? (
         <EmptyState
           icon={LockKeyIcon}
           title="Sandboxes aren't on your plan"
@@ -177,6 +177,16 @@ export default function SandboxesPage() {
           action={<button onClick={() => setShowCreate(true)} className="pill pill-ink pill-xs"><PlusIcon weight="bold" className="h-3.5 w-3.5" /> New sandbox</button>}
         />
       ) : (
+        <>
+        {gated && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-[14px] border border-amber-500/25 bg-amber-500/[0.07] px-4 py-3 text-[13px]">
+            <LockKeyIcon className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span className="flex-1 text-foreground/85">
+              Sandboxes aren&rsquo;t on your current plan, so these are stopped and can&rsquo;t be started again. You can still delete them.
+            </span>
+            <Link href="/billing" className="pill pill-ink pill-xs"><SparkleIcon weight="fill" className="h-3.5 w-3.5" /> Upgrade plan</Link>
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           {sandboxes.map((s) => (
             <div key={s.id} className="flex flex-col gap-3 rounded-[16px] border border-[var(--dz-hairline)] bg-card p-4">
@@ -197,13 +207,17 @@ export default function SandboxesPage() {
                     created {relTime(s.created_at)}
                     {s.status === "running" && s.expires_at ? ` · ${expiresIn(s.expires_at)}` : ""}
                   </div>
-                  {s.status === "error" && s.error && (
+                  {(s.status === "error" || s.status === "stopped") && s.error && (
                     <div className="mt-1 text-[11.5px] text-rose-500">{s.error}</div>
                   )}
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                {s.status === "running" ? (
+                {gated && (s.status === "running" || s.status === "stopped") ? (
+                  <Link href="/billing" className="pill pill-xs">
+                    <SparkleIcon weight="fill" className="h-3.5 w-3.5" /> Upgrade to use
+                  </Link>
+                ) : s.status === "running" ? (
                   <>
                     <button onClick={() => setShell(s)} className="pill pill-ink pill-xs">
                       <TerminalWindowIcon className="h-3.5 w-3.5" /> Shell
@@ -230,6 +244,7 @@ export default function SandboxesPage() {
             </div>
           ))}
         </div>
+        </>
       )}
 
       {/* Create modal */}

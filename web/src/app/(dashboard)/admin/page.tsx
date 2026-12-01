@@ -20,7 +20,7 @@ import {
   HardDrive, CheckCircle2, AlertCircle,
   Clock, UserCheck, Layers, ChevronUp, ChevronDown, LayoutTemplate,
   Eye, EyeOff, Copy, Ban, Moon, Flag, Sparkles, ChevronsUpDown, CircleDollarSign, Megaphone,
-  Mail, Bell, Info, AlertTriangle, LifeBuoy,
+  Mail, Bell, Info, AlertTriangle, LifeBuoy, Box,
 } from "lucide-react";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
@@ -37,9 +37,10 @@ function TabSkeleton() {
 const OverviewDashboard = dynamic(() => import("@/components/admin/overview-dashboard").then((m) => m.OverviewDashboard), { loading: () => <TabSkeleton />, ssr: false });
 const PaymentsDashboard = dynamic(() => import("@/components/admin/payments-dashboard").then((m) => m.PaymentsDashboard), { loading: () => <TabSkeleton />, ssr: false });
 const EmailValidatorDashboard = dynamic(() => import("@/components/admin/email-validator-dashboard").then((m) => m.EmailValidatorDashboard), { loading: () => <TabSkeleton />, ssr: false });
+const SandboxesAdmin = dynamic(() => import("@/components/admin/sandboxes-admin").then((m) => m.SandboxesAdmin), { loading: () => <TabSkeleton />, ssr: false });
 const WebsiteAnalytics = dynamic(() => import("@/components/website-analytics").then((m) => m.WebsiteAnalytics), { loading: () => <TabSkeleton />, ssr: false });
 
-type Tab = "overview" | "analytics" | "density" | "website" | "seo" | "plans" | "users" | "projects" | "databases" | "orphans" | "sessions" | "infra" | "backups" | "broadcast" | "announcement" | "vpn" | "ai" | "ai-usage" | "bans" | "abuse" | "email" | "payments" | "feedback";
+type Tab = "overview" | "analytics" | "density" | "website" | "seo" | "plans" | "users" | "projects" | "databases" | "orphans" | "sessions" | "infra" | "backups" | "broadcast" | "announcement" | "vpn" | "ai" | "ai-usage" | "bans" | "abuse" | "email" | "payments" | "feedback" | "sandboxes";
 
 // Grouped sidebar navigation — the 17 tabs organised into labelled sections so
 // the console is scannable instead of a single long scroll of pills.
@@ -71,6 +72,7 @@ const NAV_GROUPS: { group: string; items: { id: Tab; label: string; icon: NavIco
   { group: "Workloads", items: [
     { id: "projects", label: "Projects", icon: Rocket },
     { id: "databases", label: "Databases", icon: Database },
+    { id: "sandboxes", label: "Sandboxes", icon: Box },
     { id: "orphans", label: "Orphans", icon: WifiOff },
   ] },
   { group: "Platform", items: [
@@ -1547,6 +1549,7 @@ export default function AdminPage() {
     { id: "feedback", label: "Feedback", badge: feedback.filter(f => f.status === "open").length || undefined },
     { id: "projects", label: "Projects", badge: projectsTotal },
     { id: "databases", label: "Databases" },
+    { id: "sandboxes", label: "Sandboxes" },
     { id: "orphans", label: "Orphans", badge: orphanScan?.orphans.length || undefined },
     { id: "sessions", label: "Tunnels", badge: sessions.length },
     { id: "infra", label: "Infrastructure" },
@@ -3959,6 +3962,7 @@ export default function AdminPage() {
       )}
 
       {tab === "announcement" && <AnnouncementAdmin />}
+      {tab === "sandboxes" && <SandboxesAdmin />}
 
       {tab === "broadcast" && (
         <div className="max-w-2xl space-y-6">
