@@ -1616,8 +1616,8 @@ export default function AdminPage() {
       {/* Two-column shell: grouped sidebar nav + content */}
       <div className="flex gap-6 items-start">
         {/* ── Sidebar ─────────────────────────────────────────────────────── */}
-        <aside className="hidden lg:block w-56 shrink-0 sticky top-4 self-start">
-          <div className="relative mb-4">
+        <aside className="hidden lg:flex w-64 shrink-0 sticky top-3 self-start flex-col gap-3 h-[calc(100dvh-7rem)]">
+          <div className="relative shrink-0">
             <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
             <input
               value={navSearch}
@@ -1626,12 +1626,12 @@ export default function AdminPage() {
               className="h-9 w-full rounded-xl border border-[var(--dz-hairline)] bg-background/70 pl-8 pr-2 text-[13.5px] outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-foreground/20 dark:bg-white/[0.03]"
             />
           </div>
-          <nav className="surface max-h-[calc(100vh-8rem)] space-y-4 overflow-y-auto rounded-2xl p-2.5">
+          <nav className="surface flex-1 min-h-0 space-y-4 overflow-y-auto overscroll-contain rounded-2xl p-2.5 [scrollbar-width:thin]">
             <AdminNavList tab={tab} onSelect={setTab} query={navSearch} badges={badges} />
           </nav>
 
-          {/* Live platform pulse — uses already-loaded stats, no extra fetch */}
-          <div className="surface mt-5 rounded-2xl p-3">
+          {/* Live platform pulse — pinned at the bottom of the rail */}
+          <div className="surface shrink-0 rounded-2xl p-3">
             <div className="mb-2.5 flex items-center justify-between">
               <p className="eyebrow">Pulse</p>
               <span className={`inline-flex items-center gap-1.5 text-[12.5px] ${autoRefresh ? "text-[var(--dz-green-strong)] dark:text-brand" : "text-muted-foreground"}`}>
