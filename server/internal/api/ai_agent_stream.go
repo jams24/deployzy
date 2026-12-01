@@ -12,6 +12,7 @@ import (
 
 	"github.com/serverme/serverme/server/internal/auth"
 	"github.com/serverme/serverme/server/internal/billing"
+	"github.com/serverme/serverme/server/internal/db"
 )
 
 // handleAIAgentStream is the streaming (SSE) version of the agent. It emits:
@@ -117,60 +118,41 @@ func (s *Server) handleAIAgentStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := withAIBillEngineModel(r.Context(), u, "agent", "", req.Engine, req.Model)
-	var activeSub string // a project a build/edit/redeploy tool touched
-	builtOnce := false   // one new project per turn — never spawn duplicates
 
-	for i := 0; i < agentMaxSteps; i++ {
-		resp, err := s.deepseekAgentCall(ctx, msgs)
-		if err != nil {
-			emit("token", map[string]string{"text": "\n⚠️ the agent had a problem, please try again."})
-			break
-		}
-		// Final answer — no more tools.
-		if len(resp.ToolCalls) == 0 {
-			streamText(resp.Content, emit)
-			break
-		}
-		// Execute each tool call, emitting live step events.
-		msgs = append(msgs, map[string]any{"role": "assistant", "content": resp.Content, "tool_calls": resp.ToolCallsRaw})
-		for _, tc := range resp.ToolCalls {
-			var args map[string]any
-			json.Unmarshal([]byte(tc.Args), &args)
-			emit("step", map[string]string{"tool": tc.Name, "args": tc.Args})
-			var result string
-			creates := tc.Name == "build_project" || tc.Name == "deploy_github" || tc.Name == "deploy_template"
-			if creates && builtOnce {
-				// Refuse a duplicate project-creating call in the same turn without executing it.
-				result = jsonStr(map[string]any{"error": "already_built", "note": "You already created/deployed a project for this request in this turn. Do NOT call build_project or deploy_github again — a single request is ONE project. Stop and give the user the URL you already have."})
-			} else {
-				result = s.runAgentTool(ctx, u, tc.Name, args)
-				if creates && !strings.Contains(result, `"error"`) {
-					builtOnce = true
-				}
-			}
-			emit("step_done", map[string]string{"tool": tc.Name})
-			msgs = append(msgs, map[string]any{"role": "tool", "tool_call_id": tc.ID, "content": result})
+	res := s.agentLoop(ctx, u, msgs, emit, agentLoopOpts{AllowCreate: true, MaxRedeploys: 2})
+	streamText(res.Text, emit)
 
-			// If this tool kicked off a deploy, remember the project so we can
-			// stream its build + self-repair logs into the chat afterwards.
-			if tc.Name == "build_project" || tc.Name == "deploy_github" || tc.Name == "deploy_template" || tc.Name == "edit_project" || tc.Name == "redeploy_project" {
-				var rr map[string]any
-				if json.Unmarshal([]byte(result), &rr) == nil {
-					if p, ok := rr["project"].(string); ok && p != "" {
-						activeSub = p
+	// A deploy started this turn: stream its build into the chat. If it fails,
+	// the agent reads the error, explains it, and may apply ONE config fix and
+	// redeploy — then we stream that build too (no further rounds).
+	if res.Touched != "" {
+		if p := s.findUserProject(ctx, u.ID, res.Touched); p != nil {
+			ok, tail := s.streamBuildToChat(ctx, p.ID, emit)
+			if !ok && tail != "" && ctx.Err() == nil {
+				follow := append(res.Msgs,
+					map[string]any{"role": "assistant", "content": res.Text},
+					map[string]any{"role": "user", "content": agentDiagnosePrompt(p.Subdomain, tail)})
+				diag := s.agentLoop(ctx, u, follow, emit, agentLoopOpts{MaxSteps: 6, AllowCreate: false, MaxRedeploys: 1})
+				streamText(diag.Text, emit)
+				if diag.Touched != "" {
+					if p2 := s.findUserProject(ctx, u.ID, diag.Touched); p2 != nil {
+						s.streamBuildToChat(ctx, p2.ID, emit)
 					}
 				}
 			}
 		}
 	}
-
-	// Stream the build/fix logs live into the chat if a deploy was started.
-	if activeSub != "" {
-		if p := s.findUserProject(ctx, u.ID, activeSub); p != nil {
-			s.streamBuildToChat(ctx, p.ID, emit)
-		}
-	}
 	emit("done", map[string]any{})
+}
+
+// agentDiagnosePrompt hands a failed build back to the agent.
+func agentDiagnosePrompt(sub, tail string) string {
+	return "[deploy monitor] The deploy of project \"" + sub + "\" just FAILED. Last log lines:\n```\n" + tail + "\n```\n" +
+		"Diagnose it for the user:\n" +
+		"1. In one or two plain sentences, say what actually went wrong (quote the key error line).\n" +
+		"2. Give the exact fix.\n" +
+		"3. If the fix is a setting you can change yourself and you're confident — e.g. start/build/install command, root directory, Node version or port (update_build_settings), or a missing env var whose value you know (set_env) — apply it and call redeploy_project once. If it needs a code change in their repo or a secret only they have, don't guess: tell them exactly what to change.\n" +
+		"Use get_project if you need its current settings. Keep it short."
 }
 
 // streamText chunks a completed answer out as token events so it types in like
@@ -200,7 +182,7 @@ func streamText(text string, emit func(string, any)) {
 // crashed) or it times out. This is what surfaces the agent's self-repair
 // ("🤖 Build failed — AI is analysing…", "🤖 Applied a fix — redeploying…") in
 // the chat, not just on the project page.
-func (s *Server) streamBuildToChat(ctx context.Context, projectID string, emit func(string, any)) {
+func (s *Server) streamBuildToChat(ctx context.Context, projectID string, emit func(string, any)) (bool, string) {
 	emit("build_log", map[string]string{"line": "Starting deployment…", "level": "deploy"})
 	// note narrates in the agent's own voice (rendered as assistant text), once each.
 	narrated := map[string]bool{}
@@ -219,7 +201,7 @@ func (s *Server) streamBuildToChat(ctx context.Context, projectID string, emit f
 	for time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
-			return
+			return false, ""
 		default:
 		}
 		// Fetch a WIDE window: a Next.js/web build emits hundreds of lines, so an
@@ -254,7 +236,7 @@ func (s *Server) streamBuildToChat(ctx context.Context, projectID string, emit f
 				}
 				emit("build_status", map[string]any{"ok": true,
 					"url": fmt.Sprintf("https://%s.%s", p.Subdomain, s.deployer.AppDomain)})
-				return
+				return true, ""
 			case "failed", "crashed":
 				errLine := ""
 				for _, l := range logs {
@@ -263,12 +245,49 @@ func (s *Server) streamBuildToChat(ctx context.Context, projectID string, emit f
 						break
 					}
 				}
-				note("gaveup", "\n\n❌ I tried but couldn't get it to build cleanly. The error is below — tell me how you'd like to change it and I'll try again.")
 				emit("build_status", map[string]any{"ok": false, "error": errLine})
-				return
+				return false, buildFailureTail(logs)
 			}
 		}
 		time.Sleep(1500 * time.Millisecond)
 	}
 	emit("build_status", map[string]any{"ok": false, "error": "timed out waiting for the build"})
+	return false, ""
+}
+
+// buildFailureTail returns the last ~40 log lines (oldest first) of a failed
+// build, with any earlier error lines kept, for the agent to diagnose.
+// logs are newest-first, as GetDeployLogs returns them.
+func buildFailureTail(logs []db.DeployLog) string {
+	const keep = 40
+	var tail []string
+	for i := 0; i < len(logs) && len(tail) < keep; i++ {
+		m := logs[i].Message
+		if len(m) > 300 {
+			m = m[:300] + "…"
+		}
+		tail = append(tail, m)
+	}
+	// Earlier error lines often name the real cause (the tail is just "exit 1").
+	var errs []string
+	for i := keep; i < len(logs) && len(errs) < 8; i++ {
+		if logs[i].Level == "error" {
+			m := logs[i].Message
+			if len(m) > 300 {
+				m = m[:300] + "…"
+			}
+			errs = append(errs, m)
+		}
+	}
+	var b strings.Builder
+	for i := len(errs) - 1; i >= 0; i-- {
+		b.WriteString(errs[i] + "\n")
+	}
+	if len(errs) > 0 {
+		b.WriteString("…\n")
+	}
+	for i := len(tail) - 1; i >= 0; i-- {
+		b.WriteString(tail[i] + "\n")
+	}
+	return strings.TrimSpace(b.String())
 }

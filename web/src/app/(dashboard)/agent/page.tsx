@@ -1,22 +1,92 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Markdown } from "@/components/agent/markdown";
 import Image from "next/image";
-import { ArrowUpIcon, BookOpenTextIcon, BugIcon, CaretDownIcon, CheckIcon, CircleNotchIcon, DatabaseIcon, KeyIcon, PlusIcon, RocketLaunchIcon, SparkleIcon, WrenchIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, ArrowUpIcon, BookOpenTextIcon, BugIcon, CaretDownIcon, CaretRightIcon, CheckIcon, CircleNotchIcon, DatabaseIcon, KeyIcon, PlusIcon, RocketLaunchIcon, SparkleIcon, WarningCircleIcon, XIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { type IconTone } from "@/components/dashboard/kit";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
 
-type LiveStep = { tool: string; done: boolean };
+type LiveStep = { tool: string; label: string; done: boolean; ok?: boolean };
 type BuildLog = { line: string; level: string };
+type BuildStatus = { ok: boolean; url?: string; error?: string };
+// An assistant reply is an ordered list of parts, so things appear in the
+// order they happened: tool steps → answer → build logs → diagnosis → …
+type Part =
+  | { kind: "text"; text: string }
+  | { kind: "steps"; steps: LiveStep[] }
+  | { kind: "build"; logs: BuildLog[]; status: BuildStatus | null };
 type Msg = {
   role: "user" | "assistant";
-  text: string;
-  steps?: LiveStep[];
-  buildLogs?: BuildLog[];
-  buildStatus?: { ok: boolean; url?: string; error?: string } | null;
+  text: string; // plain text of the reply (sent back as history)
+  parts?: Part[];
   streaming?: boolean;
 };
+
+// What the agent did in a reply, appended to its history entry so follow-ups
+// ("is it live yet?", "fix it") keep the context of the earlier actions.
+function historyText(m: Msg): string {
+  if (m.role === "user" || !m.parts) return m.text;
+  const notes: string[] = [];
+  for (const p of m.parts) {
+    if (p.kind === "steps") notes.push(...p.steps.map((s) => s.label));
+    if (p.kind === "build" && p.status) notes.push(p.status.ok ? `deploy succeeded: ${p.status.url ?? ""}` : `deploy failed: ${p.status.error ?? "see logs"}`);
+  }
+  return notes.length ? `${m.text}\n\n[actions this turn: ${notes.join("; ")}]` : m.text;
+}
+
+function addPart(parts: Part[], kind: Part["kind"]): Part[] {
+  return [...parts, kind === "text" ? { kind, text: "" } : kind === "steps" ? { kind, steps: [] } : { kind, logs: [], status: null }];
+}
+
+// Apply one SSE event to the streaming assistant message.
+function applyEvent(m: Msg, type: string, data: { tool?: string; label?: string; ok?: string | boolean; text?: string; line?: string; level?: string; url?: string; error?: string }): Msg {
+  let parts = m.parts ?? [];
+  const last = parts[parts.length - 1];
+  switch (type) {
+    case "step": {
+      if (last?.kind !== "steps") parts = addPart(parts, "steps");
+      const p = parts[parts.length - 1] as Extract<Part, { kind: "steps" }>;
+      const step = { tool: data.tool || "", label: data.label || toolLabel[data.tool || ""] || data.tool || "Working", done: false };
+      return { ...m, parts: [...parts.slice(0, -1), { ...p, steps: [...p.steps, step] }] };
+    }
+    case "step_done": {
+      let marked = false;
+      const next = parts.map((p) => {
+        if (p.kind !== "steps") return p;
+        return { ...p, steps: p.steps.map((s) => {
+          if (marked || s.done || s.tool !== data.tool) return s;
+          marked = true;
+          return { ...s, done: true, ok: data.ok !== "false" && data.ok !== false };
+        }) };
+      });
+      return { ...m, parts: next };
+    }
+    case "token":
+    case "note": {
+      const t = data.text || "";
+      if (!t) return m;
+      if (last?.kind !== "text") parts = addPart(parts, "text");
+      const p = parts[parts.length - 1] as Extract<Part, { kind: "text" }>;
+      return { ...m, text: m.text + t, parts: [...parts.slice(0, -1), { ...p, text: p.text + t }] };
+    }
+    case "build_log": {
+      if (last?.kind !== "build" || last.status) parts = addPart(parts, "build");
+      const p = parts[parts.length - 1] as Extract<Part, { kind: "build" }>;
+      return { ...m, parts: [...parts.slice(0, -1), { ...p, logs: [...p.logs, { line: data.line || "", level: data.level || "info" }] }] };
+    }
+    case "build_status": {
+      const idx = parts.map((p) => p.kind).lastIndexOf("build");
+      if (idx < 0) return m;
+      const p = parts[idx] as Extract<Part, { kind: "build" }>;
+      const next = [...parts];
+      next[idx] = { ...p, status: { ok: !!data.ok, url: data.url, error: data.error } };
+      return { ...m, parts: next };
+    }
+  }
+  return m;
+}
 
 const toneText: Record<string, string> = {
   brand: "text-brand",
@@ -37,6 +107,9 @@ const suggestions: { icon: PhosphorIcon; tone: IconTone; title: string; text: st
 const toolLabel: Record<string, string> = {
   list_projects: "Listed your projects",
   get_deploy_logs: "Read deploy logs",
+  get_project: "Checked a project",
+  update_build_settings: "Updated build settings",
+  list_github_repos: "Listed your GitHub repos",
   account_status: "Checked account status",
   redeploy_project: "Redeployed a project",
   build_project: "Built & deployed a project",
@@ -51,19 +124,6 @@ const toolLabel: Record<string, string> = {
   list_templates: "Browsed templates",
   deploy_template: "Deployed a template",
 };
-
-// Minimal, safe markdown → HTML (bold, code, links, line breaks).
-function renderMd(text: string): string {
-  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  let h = esc(text);
-  h = h.replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-muted text-[0.85em] font-mono">$1</code>');
-  h = h.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  h = h.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener" class="text-brand hover:underline">$1</a>');
-  h = h.replace(/^### (.*)$/gm, '<div class="font-semibold mt-2">$1</div>');
-  h = h.replace(/^## (.*)$/gm, '<div class="font-semibold text-base mt-2">$1</div>');
-  h = h.replace(/\n/g, "<br/>");
-  return h;
-}
 
 export default function AgentPage() {
   const [chat, setChat] = useState<Msg[]>([]);
@@ -163,18 +223,19 @@ export default function AgentPage() {
   async function send(text: string) {
     const q = text.trim();
     if (!q || busy) return;
-    const history = [...chat, { role: "user" as const, text: q }];
+    const history: Msg[] = [...chat, { role: "user" as const, text: q }];
     // append the user msg + an empty streaming assistant msg
-    setChat([...history, { role: "assistant", text: "", steps: [], buildLogs: [], streaming: true }]);
+    setChat([...history, { role: "assistant", text: "", parts: [], streaming: true }]);
     setInput("");
     setBusy(true);
     try {
       const res = await fetch(`${API}/api/v1/ai/agent/stream`, {
         method: "POST", headers: headers(),
-        body: JSON.stringify({ messages: history.map((m) => ({ role: m.role, content: m.text })), engine, model: engine === "deployzy" ? "" : model }),
+        body: JSON.stringify({ messages: history.slice(-24).map((m) => ({ role: m.role, content: historyText(m) })), engine, model: engine === "deployzy" ? "" : model }),
       });
       if (!res.ok || !res.body) {
-        patchLast((m) => ({ ...m, text: "⚠️ The agent is unavailable right now. Please try again.", streaming: false }));
+        const msg = res.status === 402 ? "You're out of AI credits. Top up on the Billing page, or add your own API key." : "The agent is unavailable right now. Please try again.";
+        patchLast((m) => applyEvent({ ...m, streaming: false }, "token", { text: msg }));
         setBusy(false); return;
       }
       const reader = res.body.getReader();
@@ -191,27 +252,18 @@ export default function AgentPage() {
           const dataLine = ev.split("\n").find((l) => l.startsWith("data:"));
           if (!evLine || !dataLine) continue;
           const type = evLine.slice(6).trim();
-          let data: any = {};
+          let data: Parameters<typeof applyEvent>[2] = {};
           try { data = JSON.parse(dataLine.slice(5).trim()); } catch {}
-          if (type === "step") {
-            patchLast((m) => ({ ...m, steps: [...(m.steps || []), { tool: data.tool, done: false }] }));
-          } else if (type === "step_done") {
-            patchLast((m) => ({ ...m, steps: (m.steps || []).map((s) => s.tool === data.tool && !s.done ? { ...s, done: true } : s) }));
-          } else if (type === "token" || type === "note") {
-            // token = streamed reply; note = agent narrating its build/fix in its own voice
-            patchLast((m) => ({ ...m, text: m.text + (data.text || "") }));
-          } else if (type === "build_log") {
-            patchLast((m) => ({ ...m, buildLogs: [...(m.buildLogs || []), { line: data.line, level: data.level }] }));
-          } else if (type === "build_status") {
-            patchLast((m) => ({ ...m, buildStatus: { ok: !!data.ok, url: data.url, error: data.error } }));
-          } else if (type === "done") {
+          if (type === "done") {
             patchLast((m) => ({ ...m, streaming: false }));
+          } else {
+            patchLast((m) => applyEvent(m, type, data));
           }
         }
       }
       patchLast((m) => ({ ...m, streaming: false }));
     } catch {
-      patchLast((m) => ({ ...m, text: (chat.length ? "" : "") + "⚠️ Connection interrupted — please try again.", streaming: false }));
+      patchLast((m) => applyEvent({ ...m, streaming: false }, "token", { text: "\n\nThe connection dropped. Anything already deploying keeps going — ask me “is it live?” to check." }));
     }
     setBusy(false);
   }
@@ -361,60 +413,16 @@ export default function AgentPage() {
           {chat.map((m, i) => (
             <div key={i} className={m.role === "user" ? "flex justify-end" : ""}>
               {m.role === "user" ? (
-                <div className="max-w-[85%] rounded-[16px] rounded-br-md bg-foreground/[0.06] px-4 py-2.5 text-sm">{m.text}</div>
+                <div className="max-w-[85%] whitespace-pre-wrap rounded-[16px] rounded-br-md bg-foreground/[0.06] px-4 py-2.5 text-[14px] leading-relaxed">{m.text}</div>
               ) : (
-                <div className="space-y-2">
-                  {/* live tool steps */}
-                  {m.steps && m.steps.length > 0 && (
-                    <div className="space-y-1">
-                      {m.steps.map((s, j) => (
-                        <div key={j} className="flex items-center gap-2 text-xs text-muted-foreground">
-                          {s.done
-                            ? <CheckIcon className="h-3.5 w-3.5 text-emerald-500" />
-                            : <CircleNotchIcon className="h-3.5 w-3.5 animate-spin" />}
-                          <WrenchIcon className="h-3 w-3" /> {toolLabel[s.tool] || s.tool}{!s.done && "…"}
-                        </div>
-                      ))}
-                    </div>
+                <div className="min-w-0 space-y-3">
+                  {(m.parts ?? []).map((p, j) =>
+                    p.kind === "steps" ? <StepsBlock key={j} steps={p.steps} />
+                    : p.kind === "build" ? <BuildBlock key={j} logs={p.logs} status={p.status} />
+                    : <Markdown key={j} text={p.text} />,
                   )}
-
-                  {/* streamed reply text */}
-                  {m.text && (
-                    <div className="text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: renderMd(m.text) }} />
-                  )}
-
-                  {/* live build / self-repair logs, piped into the chat */}
-                  {m.buildLogs && m.buildLogs.length > 0 && (
-                    <div className="rounded-lg border border-white/[0.08] bg-[#0d1117] overflow-hidden mt-1">
-                      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-white/[0.08] bg-[#161b22] text-[10px] font-mono text-muted-foreground">
-                        {m.buildStatus
-                          ? (m.buildStatus.ok ? <><CheckIcon className="h-3 w-3 text-emerald-500" /> deployed</> : <span className="text-red-400">build failed</span>)
-                          : <><span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" /> building & deploying…</>}
-                      </div>
-                      <div className="p-2 font-mono text-[11px] max-h-52 overflow-y-auto space-y-0.5">
-                        {m.buildLogs.map((l, j) => (
-                          <div key={j} className={l.level === "error" ? "text-[#f85149]" : l.level === "deploy" ? "text-[#3fb950]" : "text-[#d29922]"}>
-                            {l.line}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* terminal build result */}
-                  {m.buildStatus && (
-                    m.buildStatus.ok ? (
-                      <div className="flex items-center gap-2 text-sm text-emerald-500">
-                        <CheckIcon className="h-4 w-4" /> Live at{" "}
-                        <a href={m.buildStatus.url} target="_blank" rel="noopener" className="text-emerald-500 hover:underline">{m.buildStatus.url}</a>
-                      </div>
-                    ) : (
-                      <div className="text-sm text-red-400">⚠️ It failed to deploy. {m.buildStatus.error ? <span className="font-mono text-xs">{m.buildStatus.error}</span> : ""} — tell me a fix and I&apos;ll retry.</div>
-                    )
-                  )}
-
-                  {m.streaming && !m.text && (!m.steps || m.steps.length === 0) && (
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  {m.streaming && !(m.parts ?? []).length && (
+                    <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
                       <CircleNotchIcon className="h-4 w-4 animate-spin" /> Thinking…
                     </div>
                   )}
@@ -426,6 +434,79 @@ export default function AgentPage() {
       )}
 
       {!empty && <div className="px-4 pb-5 pt-2 max-w-3xl mx-auto w-full">{composer}</div>}
+    </div>
+  );
+}
+
+// Tool activity for one reply. Collapses to a one-line summary once a run of
+// several steps has finished, so long replies stay readable.
+function StepsBlock({ steps }: { steps: LiveStep[] }) {
+  const running = steps.some((s) => !s.done);
+  const [open, setOpen] = useState(false);
+  const collapsible = !running && steps.length > 3;
+  const shown = collapsible && !open ? [] : steps;
+  return (
+    <div className="text-[12.5px] text-muted-foreground">
+      {collapsible && (
+        <button type="button" onClick={() => setOpen((v) => !v)} className="inline-flex items-center gap-1.5 rounded-md py-0.5 hover:text-foreground">
+          <CaretRightIcon className={`h-3 w-3 transition-transform ${open ? "rotate-90" : ""}`} />
+          Ran {steps.length} steps
+        </button>
+      )}
+      {shown.length > 0 && (
+        <ul className={`space-y-1 ${collapsible ? "mt-1.5 border-l border-[var(--dz-hairline)] pl-3" : ""}`}>
+          {shown.map((s, j) => (
+            <li key={j} className="flex items-center gap-2">
+              {!s.done ? <CircleNotchIcon className="h-3.5 w-3.5 shrink-0 animate-spin text-brand" />
+                : s.ok === false ? <WarningCircleIcon className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                : <CheckIcon weight="bold" className="h-3.5 w-3.5 shrink-0 text-emerald-500" />}
+              <span className={s.done ? "" : "text-foreground/80"}>{s.label}{!s.done && "…"}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// Live build output piped into the chat, with the result in its footer.
+function BuildBlock({ logs, status }: { logs: BuildLog[]; status: BuildStatus | null }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [logs.length]);
+  return (
+    <div className="overflow-hidden rounded-[12px] border border-[var(--dz-hairline)] bg-[#0d1117]">
+      <div className="flex h-8 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#161b22] px-3 font-mono text-[11px] text-[#8b949e]">
+        <span className="flex items-center gap-1.5">
+          {!status ? <><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" /> Building &amp; deploying…</>
+            : status.ok ? <><CheckIcon weight="bold" className="h-3 w-3 text-[#3fb950]" /> Deployed</>
+            : <><XIcon weight="bold" className="h-3 w-3 text-[#f85149]" /> Build failed</>}
+        </span>
+        <span>{logs.length} lines</span>
+      </div>
+      <div ref={boxRef} className="max-h-52 space-y-0.5 overflow-y-auto p-2.5 font-mono text-[11.5px] leading-[1.55]">
+        {logs.map((l, j) => (
+          <div key={j} className={`whitespace-pre-wrap break-words ${l.level === "error" ? "text-[#f85149]" : l.level === "deploy" ? "text-[#3fb950]" : "text-[#c9d1d9]/80"}`}>{l.line}</div>
+        ))}
+      </div>
+      {status && (
+        <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] bg-[#161b22] px-3 py-2 text-[12.5px]">
+          {status.ok ? (
+            <>
+              <span className="truncate text-[#c9d1d9]">Live at <span className="font-mono text-[#3fb950]">{status.url?.replace(/^https?:\/\//, "")}</span></span>
+              {status.url && (
+                <a href={status.url} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white/[0.08] px-2 py-1 text-[12px] font-medium text-white hover:bg-white/[0.14]">
+                  Open <ArrowSquareOutIcon className="h-3.5 w-3.5" />
+                </a>
+              )}
+            </>
+          ) : (
+            <span className="min-w-0 truncate font-mono text-[11.5px] text-[#f85149]">{status.error || "The build didn’t finish."}</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

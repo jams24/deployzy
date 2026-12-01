@@ -213,7 +213,7 @@ Internet → Deployzy Server → Encrypted Tunnel (smux/TLS) → CLI → Your Lo
 
 1. You run \`deployzy http 3000\` on your machine
 2. The CLI opens an encrypted connection to the Deployzy server
-3. The server assigns a public URL like \`https://abc123.deployzy.com\`
+3. The server assigns a public URL like \`https://abc123.deployzy.app\`
 4. Anyone visiting that URL is routed through the tunnel to your local port 3000
 
 ## Tunnel types
@@ -232,7 +232,7 @@ Internet → Deployzy Server → Encrypted Tunnel (smux/TLS) → CLI → Your Lo
 | API | \`https://api.deployzy.com/api/v1\` |
 | Status | \`https://status.deployzy.com\` |
 | Your deployed apps | \`https://<name>.deployzy.app\` |
-| Your tunnels | \`https://<subdomain>.deployzy.com\` |
+| Your tunnels | \`https://<subdomain>.deployzy.app\` |
 | CLI & SDK source | \`https://github.com/jams24/deployzy-cli\` |
 
 ## Help
@@ -289,7 +289,7 @@ That's it. You'll see:
   OS       darwin/arm64
   Inspect  http://127.0.0.1:4040
 
-  HTTP  https://a1b2c3d4.deployzy.com → localhost:3000
+  HTTP  https://a1b2c3d4.deployzy.app → localhost:3000
 
   Press Ctrl+C to stop
 \`\`\`
@@ -297,7 +297,7 @@ That's it. You'll see:
 Your local server is now live at the public URL. Open the Inspector at \`http://127.0.0.1:4040\` to watch requests flow through in real-time.
 
 > [!TIP]
-> Add \`--subdomain myapp\` to get a custom subdomain like \`https://myapp.deployzy.com\`.`,
+> Add \`--subdomain myapp\` to get a custom subdomain like \`https://myapp.deployzy.app\`.`,
   },
 
   installation: {
@@ -450,7 +450,7 @@ deployzy http localhost:8080
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| \`--subdomain\` | random | Custom subdomain (\`myapp.deployzy.com\`) |
+| \`--subdomain\` | random | Custom subdomain (\`myapp.deployzy.app\`) |
 | \`--hostname\` | — | Custom domain (\`api.example.com\`) |
 | \`--auth\` | — | Basic auth (\`user:pass\`) |
 | \`--inspect\` | \`true\` | Enable request inspection |
@@ -782,7 +782,7 @@ Returns tunnels owned by the authenticated user.
 \`\`\`json
 [
   {
-    "url": "https://myapp.deployzy.com",
+    "url": "https://myapp.deployzy.app",
     "protocol": "http",
     "name": "webapp",
     "client_id": "abc123def456"
@@ -820,12 +820,12 @@ POST /api/v1/domains
     "id": "...",
     "domain": "api.example.com",
     "verified": false,
-    "cname_target": "tunnel.deployzy.com"
+    "cname_target": "cname.deployzy.com"
   },
   "instructions": {
     "type": "CNAME",
     "name": "api.example.com",
-    "target": "tunnel.deployzy.com"
+    "target": "cname.deployzy.com"
   }
 }
 \`\`\`
@@ -1056,7 +1056,7 @@ PUT /api/v1/projects/:id/build-config
 Deploy several directories of a monorepo as services inside a single container.
 Pass a \`services\` array to the build-config endpoint — the primary app keeps the
 project's port + subdomain, and each service gets a flat sibling subdomain
-(\`<subdomain>-<name>.deployzy.com\`):
+(\`<subdomain>-<name>.deployzy.app\`):
 
 \`\`\`json
 {
@@ -1407,7 +1407,7 @@ const result = await client.inspect.replay(tunnels[0].url, requests[0].id);
 ## Live traffic streaming
 
 \`\`\`typescript
-const stream = client.inspect.subscribe('https://myapp.deployzy.com');
+const stream = client.inspect.subscribe('https://myapp.deployzy.app');
 
 for await (const req of stream) {
   console.log(\`\${req.method} \${req.path} -> \${req.statusCode}\`);
@@ -1582,7 +1582,7 @@ Add a CNAME record in your DNS provider:
 
 | Type | Name | Target |
 |------|------|--------|
-| CNAME | \`api.example.com\` | \`tunnel.deployzy.com\` |
+| CNAME | \`api.example.com\` | \`cname.deployzy.com\` |
 
 ### 3. Verify
 
@@ -1619,7 +1619,7 @@ Services like Stripe, GitHub, and Slack send webhooks to a public URL. When deve
 deployzy http 3000
 \`\`\`
 
-Copy the public URL (e.g., \`https://abc123.deployzy.com\`) and paste it as your webhook URL in the service's dashboard.
+Copy the public URL (e.g., \`https://abc123.deployzy.app\`) and paste it as your webhook URL in the service's dashboard.
 
 ## Example: Stripe webhooks
 
@@ -1631,7 +1631,7 @@ node app.js  # listening on port 3000
 deployzy http 3000 --subdomain stripe-test
 
 # 3. Set your Stripe webhook URL to:
-# https://stripe-test.deployzy.com/webhook
+# https://stripe-test.deployzy.app/webhook
 \`\`\`
 
 ## Inspecting webhooks

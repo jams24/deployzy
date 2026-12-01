@@ -21,7 +21,7 @@ import (
 // the one-shot generators, this reasons in a loop: think → call tool → observe →
 // repeat → answer.
 
-const agentMaxSteps = 8
+const agentMaxSteps = 12
 
 // agentSystem grounds the model in Deployzy + how to behave.
 const agentSystem = `You are the Deployzy Agent — a helpful, precise assistant built into the Deployzy dashboard (an open-source platform to deploy apps from GitHub, run managed databases, tunnel localhost, and bring your own VPS; user apps are served at *.deployzy.app).
@@ -41,7 +41,19 @@ Platform facts:
 - TUNNELS expose a local app to the internet: the Deployzy CLI opens an HTTP/TLS/TCP tunnel from localhost to a public *.deployzy.app URL. This is for local dev / sharing, separate from a deployed project — don't confuse a tunnel with a deploy.
 - Be honest about limits. If something failed, read the logs and explain the actual cause in plain language.
 
-Keep answers short and human. Use markdown. When you take an action, say what you did and the resulting URL.
+DEPLOYING & FIXING:
+- "Deploy my <name> repo" without a URL → list_github_repos (search by name), then deploy_github with its full_name. If deploy_github says already_deployed, offer redeploy_project instead of a new project.
+- Before changing a project, call get_project to see its real settings, env keys and recent errors.
+- Most failed deploys are configuration: wrong start command, app in a subfolder (root_dir), app hard-coded to a port, wrong Node version, a missing env var. Fix those with update_build_settings / set_env, then redeploy_project ONCE. Never invent secret values — ask the user for them.
+- If the fix needs a code change in the user's GitHub repo, explain exactly which file and what to change; you can't push to their repo.
+
+FORMATTING (the chat renders GitHub-flavoured markdown):
+- Lead with the answer in one or two sentences. Short paragraphs.
+- Put every command, file path or env var name in inline code (single backticks); multi-line commands or code go in fenced code blocks (triple backticks) tagged with a language such as bash, json or ts.
+- Use bullet lists for steps or options; use a table only for a real comparison of 3+ items.
+- No headings for short answers; at most "###" headings for longer ones. No emoji spam.
+- When you take an action, say what you did and give the resulting URL as a plain link.
+- User apps and tunnels are on *.deployzy.app; the dashboard is app.deployzy.com. Never invent example URLs on deployzy.com.
 
 IMPORTANT: builds take ~30-90s. After build_project or a redeploy/edit returns status "deploying", do NOT repeatedly poll get_deploy_logs waiting for it to finish — just tell the user it's deploying and give the URL. They can ask you to check on it later.
 
@@ -81,7 +93,7 @@ var agentTools = []map[string]any{
 		"name": "deploy_github", "description": "Deploy an existing GitHub repository (SOURCE deploy) from its URL. Use this when the user gives a github.com repo link and asks to deploy/ship it (NOT build_project, which generates new code). The build framework (Node, Next.js, Python, static, or a repo Dockerfile) is auto-detected. Auto-deploys on future pushes. Returns the live URL and streams build logs. Note: PHP/Laravel/Ruby/etc. are only supported if the repo ships its own Dockerfile.",
 		"parameters": map[string]any{"type": "object", "properties": map[string]any{
 			"repo_url": map[string]any{"type": "string", "description": "the https://github.com/owner/repo URL"},
-			"branch":   map[string]any{"type": "string", "description": "branch to deploy (default main)"},
+			"branch":   map[string]any{"type": "string", "description": "branch to deploy (default: the repo's default branch)"},
 		}, "required": []string{"repo_url"}},
 	}},
 	{"type": "function", "function": map[string]any{
@@ -169,6 +181,9 @@ func (s *Server) findUserProject(ctx context.Context, userID, ref string) *db.Pr
 // runAgentTool executes one tool call and returns a JSON string result plus an
 // optional side-effect note surfaced to the UI (e.g. "needs_setup").
 func (s *Server) runAgentTool(ctx context.Context, u *auth.AuthenticatedUser, name string, args map[string]any) string {
+	if out, ok := s.runAgentDeployTool(ctx, u, name, args); ok {
+		return out
+	}
 	switch name {
 	case "list_projects":
 		projects, _ := s.db.ListProjects(ctx, u.ID)
@@ -407,15 +422,34 @@ func (s *Server) agentDeployGithub(ctx context.Context, u *auth.AuthenticatedUse
 	if !isSafeRepoURL(repoURL) {
 		return jsonStr(map[string]any{"error": "please give a plain https://github.com/owner/repo URL"})
 	}
+	fullName := extractRepoFullName(repoURL) // "owner/repo"
+	if fullName == "" {
+		return jsonStr(map[string]any{"error": "couldn't parse the repository from that URL"})
+	}
+	// Already deployed? Offer a redeploy instead of a duplicate project.
+	if existing := s.existingRepoProject(ctx, u.ID, fullName); existing != nil {
+		return jsonStr(map[string]any{"error": "already_deployed", "project": existing.Subdomain, "status_now": existing.Status,
+			"url":  fmt.Sprintf("https://%s.%s", existing.Subdomain, s.deployer.AppDomain),
+			"note": "This repo is already deployed as this project. Don't create another; offer redeploy_project (or explain its status)."})
+	}
+	// Resolve the repo first: catches typos / repos the GitHub App can't see,
+	// and gives the real default branch (many repos use master, not main).
+	info, notFound := s.githubRepoInfo(ctx, u.ID, fullName)
+	if notFound {
+		return jsonStr(map[string]any{"error": "repo_not_found",
+			"note": "GitHub says this repository doesn't exist or Deployzy can't see it. If it's private, the user must connect GitHub and give the Deployzy app access to it (GitHub → Settings → Applications → Deployzy → Repository access). Check the spelling too."})
+	}
 	if branch = strings.TrimSpace(branch); branch == "" {
 		branch = "main"
+		if info != nil && info.DefaultBranch != "" {
+			branch = info.DefaultBranch
+		}
 	}
 	if !isSafeBranchName(branch) {
 		return jsonStr(map[string]any{"error": "invalid branch name"})
 	}
-	fullName := extractRepoFullName(repoURL) // "owner/repo"
-	if fullName == "" {
-		return jsonStr(map[string]any{"error": "couldn't parse the repository from that URL"})
+	if info != nil && info.Size == 0 {
+		return jsonStr(map[string]any{"error": "empty_repo", "note": "This repository has no code yet. Push some code first, then deploy."})
 	}
 	repoName := fullName
 	if i := strings.LastIndex(fullName, "/"); i >= 0 {
@@ -627,55 +661,12 @@ func (s *Server) handleAIAgent(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	type step struct {
-		Tool   string `json:"tool"`
-		Args   string `json:"args"`
-		Result string `json:"result"`
+	res := s.agentLoop(bctx, u, msgs, func(string, any) {}, agentLoopOpts{AllowCreate: true, MaxRedeploys: 2})
+	steps := res.Steps
+	if steps == nil {
+		steps = []agentStepRecord{}
 	}
-	var steps []step
-	builtOnce := false // one new project per turn — never let the model spawn duplicates
-
-	for i := 0; i < agentMaxSteps; i++ {
-		resp, err := s.deepseekAgentCall(bctx, msgs)
-		if err != nil {
-			s.log.Error().Err(err).Msg("agent: deepseek call failed")
-			writeError(w, http.StatusBadGateway, "agent had a problem, please try again")
-			return
-		}
-		// no tool calls → final answer
-		if len(resp.ToolCalls) == 0 {
-			writeJSON(w, http.StatusOK, map[string]any{"reply": resp.Content, "steps": steps})
-			return
-		}
-		// record the assistant tool-call message verbatim, then execute each call
-		msgs = append(msgs, map[string]any{"role": "assistant", "content": resp.Content, "tool_calls": resp.ToolCallsRaw})
-		for _, tc := range resp.ToolCalls {
-			var args map[string]any
-			json.Unmarshal([]byte(tc.Args), &args)
-			var result string
-			creates := tc.Name == "build_project" || tc.Name == "deploy_github" || tc.Name == "deploy_template"
-			if creates && builtOnce {
-				// Refuse a second project-creating call in the same turn WITHOUT
-				// executing it — otherwise the model spawns duplicate projects.
-				result = jsonStr(map[string]any{"error": "already_built", "note": "You already created/deployed a project for this request in this turn. Do NOT call build_project or deploy_github again — a single request is ONE project. Stop and give the user the URL you already have."})
-			} else {
-				result = s.runAgentTool(bctx, u, tc.Name, args)
-				if creates && !strings.Contains(result, `"error"`) {
-					builtOnce = true
-				}
-			}
-			steps = append(steps, step{Tool: tc.Name, Args: tc.Args, Result: result})
-			msgs = append(msgs, map[string]any{"role": "tool", "tool_call_id": tc.ID, "content": result})
-		}
-	}
-	// ran out of steps — ask model for a final summary with what it has
-	msgs = append(msgs, map[string]any{"role": "user", "content": "Summarize what you found/did for me now, concisely."})
-	resp, _ := s.deepseekAgentCall(bctx, msgs)
-	reply := "I did a few steps but couldn't fully finish — try narrowing the request."
-	if resp != nil && resp.Content != "" {
-		reply = resp.Content
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"reply": reply, "steps": steps})
+	writeJSON(w, http.StatusOK, map[string]any{"reply": res.Text, "steps": steps})
 }
 
 // ── deepseek plumbing for the agent ──
@@ -691,15 +682,21 @@ type agentResp struct {
 	ToolCallsRaw json.RawMessage
 }
 
-func (s *Server) deepseekAgentCall(ctx context.Context, msgs []map[string]any) (*agentResp, error) {
+// deepseekAgentCall runs one model turn. final=true forbids tool calls (used
+// to force a wrap-up answer when the step budget is spent).
+func (s *Server) deepseekAgentCall(ctx context.Context, msgs []map[string]any, final bool) (*agentResp, error) {
 	p := s.llmForCtx(ctx)
-	body, _ := json.Marshal(map[string]any{
+	req := map[string]any{
 		"model":       p.Model,
 		"messages":    msgs,
 		"tools":       agentTools,
-		"temperature": 0.4,
+		"temperature": 0.3,
 		"max_tokens":  4000,
-	})
+	}
+	if final {
+		req["tool_choice"] = "none"
+	}
+	body, _ := json.Marshal(req)
 	reqCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	httpReq, _ := http.NewRequestWithContext(reqCtx, http.MethodPost, p.chatURL(), bytes.NewReader(body))
