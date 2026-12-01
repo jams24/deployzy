@@ -157,6 +157,9 @@ const docs: Record<string, DocPage> = {
     category: "Getting Started",
     content: `Deployzy creates secure, encrypted tunnels from the public internet to your local machine. Think of it as ngrok and Railway in one — with a generous free tier and an open-source CLI.
 
+> [!TIP]
+> New here? The [Quickstart](/docs/quickstart) gets you a live tunnel in under 60 seconds.
+
 ## What can you do with Deployzy?
 
 - **Share local work** — Show a client your local site without deploying
@@ -251,7 +254,8 @@ That's it. You'll see:
 
 Your local server is now live at the public URL. Open the Inspector at \`http://127.0.0.1:4040\` to watch requests flow through in real-time.
 
-> **Tip**: Add \`--subdomain myapp\` to get a custom subdomain like \`https://myapp.deployzy.com\`.`,
+> [!TIP]
+> Add \`--subdomain myapp\` to get a custom subdomain like \`https://myapp.deployzy.com\`.`,
   },
 
   installation: {
@@ -300,7 +304,10 @@ Download pre-built binaries from [GitHub Releases](https://github.com/jams24/dep
 
 \`\`\`bash
 deployzy version
-\`\`\``,
+\`\`\`
+
+> [!NOTE]
+> The npm and Homebrew installs add \`deployzy\` to your PATH automatically. For a manual download, move the binary into a directory on your PATH.`,
   },
 
   authentication: {
@@ -332,6 +339,9 @@ API keys are useful for:
 - CI/CD pipelines
 - Shared machines
 - Programmatic access via SDKs
+
+> [!IMPORTANT]
+> Treat API keys like passwords — they grant full account access. Never commit them to git; use environment variables or a secrets manager.
 
 ## 3. Email + password
 
@@ -676,6 +686,7 @@ POST /api/v1/auth/register
 }
 \`\`\`
 
+> [!IMPORTANT]
 > The \`api_key\` is only returned once. Save it immediately.
 
 ## Login
@@ -909,6 +920,7 @@ POST /api/v1/api-keys
 }
 \`\`\`
 
+> [!IMPORTANT]
 > The full key is only returned at creation. Store it securely.
 
 ## Scopes
@@ -1053,6 +1065,7 @@ curl -s -X POST https://api.deployzy.com/api/v1/projects/$PID/deploy -H "X-API-K
 curl -s https://api.deployzy.com/api/v1/projects/$PID -H "X-API-Key: $KEY" | jq -r .project.status
 \`\`\`
 
+> [!TIP]
 > Prefer a client library? See the [JavaScript](/docs/sdks/javascript) and
 > [Python](/docs/sdks/python) SDKs, or the [\`deployzy deploy\`](/docs/cli/deploy) CLI.`,
   },
@@ -1211,6 +1224,7 @@ templates, and kicks off the deploy. Required env vars declared by the template
 must be supplied or you'll get a \`400\`. Some templates require a paid plan
 (\`required_plan\`) and return \`402\` otherwise.
 
+> [!TIP]
 > You can also deploy templates conversationally through the
 > [AI agent](/docs/api/ai-builder) ("deploy the n8n template").`,
   },
@@ -1318,7 +1332,8 @@ WS /api/v1/ws/traffic/:tunnelUrl
 
 Each message is a JSON-encoded captured request, streamed in real-time.
 
-> **Note**: Captured requests are stored in memory and are lost when the server restarts.`,
+> [!WARNING]
+> Captured requests are stored in memory and are lost when the server restarts.`,
   },
 
   "sdks/javascript": {

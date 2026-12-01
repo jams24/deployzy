@@ -31,6 +31,9 @@ import {
   Hash,
   ChevronDown,
   Info,
+  Lightbulb,
+  AlertTriangle,
+  AlertCircle,
   Search,
   X,
   CornerDownLeft,
@@ -53,6 +56,20 @@ const categoryBigIcons: Record<string, React.ReactNode> = {
   code: <Code className="h-5 w-5" />,
   package: <Package className="h-5 w-5" />,
   book: <BookOpen className="h-5 w-5" />,
+};
+
+// GitHub-style admonitions: `> [!TIP]`, `> [!WARNING]`, etc. Each gets its own
+// icon + colour so callouts read at a glance. Plain `>` falls back to Note.
+const CALLOUTS: Record<
+  string,
+  { icon: typeof Info; label: string; box: string; accent: string }
+> = {
+  NOTE: { icon: Info, label: "Note", box: "border-sky-500/25 bg-sky-500/[0.06]", accent: "text-sky-500" },
+  TIP: { icon: Lightbulb, label: "Tip", box: "border-brand/30 bg-brand/[0.07]", accent: "text-brand" },
+  IMPORTANT: { icon: Sparkles, label: "Important", box: "border-violet-500/25 bg-violet-500/[0.06]", accent: "text-violet-400" },
+  WARNING: { icon: AlertTriangle, label: "Warning", box: "border-amber-500/30 bg-amber-500/[0.08]", accent: "text-amber-500" },
+  CAUTION: { icon: AlertCircle, label: "Caution", box: "border-red-500/25 bg-red-500/[0.06]", accent: "text-red-500" },
+  DANGER: { icon: AlertCircle, label: "Danger", box: "border-red-500/25 bg-red-500/[0.06]", accent: "text-red-500" },
 };
 
 export default function DocsPage({
@@ -611,15 +628,24 @@ function MarkdownRenderer({ content }: { content: string }) {
           );
         }
 
-        if (trimmed.startsWith("> ")) {
-          const text = trimmed.replace(/^>\s*/gm, "");
+        if (trimmed.startsWith(">")) {
+          let text = trimmed.replace(/^>\s?/gm, "");
+          const marker = text.match(/^\[!(\w+)\]\s*\n?/);
+          const kind = (marker?.[1] || "NOTE").toUpperCase();
+          if (marker) text = text.slice(marker[0].length);
+          const c = CALLOUTS[kind] ?? CALLOUTS.NOTE;
+          const CalloutIcon = c.icon;
           return (
             <div
               key={i}
-              className="flex gap-3 rounded-xl border border-brand/25 bg-brand/[0.06] px-4 py-3.5 text-[15px] leading-relaxed text-foreground/85 sm:px-5 sm:py-4"
+              className={cn(
+                "flex gap-3 rounded-xl border px-4 py-3.5 text-[15px] leading-relaxed text-foreground/85 sm:px-5 sm:py-4",
+                c.box,
+              )}
             >
-              <Info className="mt-[3px] h-4 w-4 shrink-0 text-brand" />
+              <CalloutIcon className={cn("mt-[3px] h-4 w-4 shrink-0", c.accent)} />
               <div className="min-w-0">
+                <p className={cn("mb-1 text-[11.5px] font-semibold uppercase tracking-[0.08em]", c.accent)}>{c.label}</p>
                 <InlineMarkdown text={text} />
               </div>
             </div>
