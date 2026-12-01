@@ -78,7 +78,7 @@ export const metadata: Metadata = {
   },
   // Favicon / app icons are supplied by the file conventions in app/:
   // favicon.ico, icon.png, apple-icon.png — all rendered from the Deployzy
-  // rocket mark. See also app/manifest.ts for the PWA icon set.
+  // Rack mark on the brand-blue tile. See also app/manifest.ts for the PWA icon set.
 };
 
 export default function RootLayout({

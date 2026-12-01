@@ -360,7 +360,7 @@ html:not(.dark) .sm-terminal {
 
 /* Gradient headline text */
 .text-gradient {
-  background: linear-gradient(100deg, #34d399 0%, #10b981 38%, #22d3ee 100%);
+  background: linear-gradient(100deg, #6E8EFF 0%, #2B59FF 38%, #22d3ee 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -493,15 +493,20 @@ html:not(.dark) .gradient-border { --gb-bg: #ffffff; }
    Deployzy "Launch" design system (marketing first, app shell next)
 
    Paper & ink: neutral surfaces, hairline borders, ink pill actions, mono
-   figures. Two brand colours from the logo: green (live, deployed, go) and
+   figures. Two brand colours from the logo: blue (brand, actions) and
    cyan, used together only in the hero gradient. Headlines are Geist with one
    Instrument Serif italic word. The 3D hero lives in a dark ink card in both
    themes so the scene reads the same everywhere.
    ─────────────────────────────────────────────────────────────────────────── */
 
 :root {
-  --dz-green: oklch(0.62 0.15 163);        /* text-safe on paper */
-  --dz-green-strong: oklch(0.5 0.13 163);
+  /* Brand accent. The token keeps its old "green" name (282 call sites) but is
+     the Deployzy blue from the Rack logo since 2026-12-01. Semantic green
+     (live, running, success) is --dz-live and Tailwind emerald, not this. */
+  --dz-green: oklch(0.547 0.25 265.8);     /* #2B59FF, 5.3:1 on paper */
+  --dz-green-strong: oklch(0.471 0.228 265.7);  /* #1E44D8 */
+  --dz-brand-solid: oklch(0.547 0.25 265.8);    /* logo tile + filled buttons, both themes */
+  --dz-live: oklch(0.62 0.15 163);         /* status green: live / running */
   --dz-cyan: oklch(0.66 0.13 215);
   --dz-ink: oklch(0.16 0.006 265);         /* #0b0c0f-ish, hero card */
   --dz-paper: oklch(0.985 0.002 90);
@@ -509,18 +514,20 @@ html:not(.dark) .gradient-border { --gb-bg: #ffffff; }
   /* Chart series. One accent (brand green) plus one second series (indigo);
      the pair passes the dataviz validator on paper and on the dark card
      (normal-vision ΔE 28, colour-blind ΔE 24). Green+cyan did not (ΔE 12). */
-  --dz-series-1: #059669;
-  --dz-series-2: #6366f1;
+  --dz-series-1: #2B59FF;
+  --dz-series-2: #EA580C;
 }
 .dark {
-  --dz-green: oklch(0.8 0.16 163);         /* #34d399 family */
-  --dz-green-strong: oklch(0.85 0.15 163);
+  --dz-green: oklch(0.676 0.17 269.5);     /* #6E8EFF, 6.6:1 on ink */
+  --dz-green-strong: oklch(0.777 0.113 272);    /* #9DB2FF */
+  --dz-brand-solid: oklch(0.547 0.25 265.8);
+  --dz-live: oklch(0.8 0.16 163);
   --dz-cyan: oklch(0.8 0.13 215);          /* #22d3ee family */
   --dz-ink: oklch(0.14 0.006 265);
   --dz-paper: oklch(0.145 0 0);
   --dz-hairline: oklch(1 0 0 / 0.08);
-  --dz-series-1: #199e70;
-  --dz-series-2: #6366f1;
+  --dz-series-1: #6E8EFF;
+  --dz-series-2: #FB923C;
 }
 
 /* Small mono caps label above titles, figures and table heads. */
@@ -539,7 +546,7 @@ html:not(.dark) .gradient-border { --gb-bg: #ffffff; }
   font-weight: 400;
   letter-spacing: -0.01em;
 }
-/* Launch gradient (green → cyan), for one hero word at most. */
+/* Launch gradient (brand blue → cyan), for one hero word at most. */
 .text-launch {
   background-image: linear-gradient(100deg, var(--dz-green) 15%, var(--dz-cyan) 95%);
   -webkit-background-clip: text;
@@ -560,7 +567,7 @@ html:not(.dark) .gradient-border { --gb-bg: #ffffff; }
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 9999px;
-  background: var(--dz-green);
+  background: var(--dz-live);
 }
 .live-dot::after {
   content: "";
@@ -643,11 +650,11 @@ html:not(.dark) .gradient-border { --gb-bg: #ffffff; }
 .pill-ink { background: var(--foreground); color: var(--background); }
 .pill-ink:hover { background: color-mix(in oklch, var(--foreground) 86%, transparent); }
 .pill-launch {
-  background: var(--dz-green);
-  color: oklch(0.16 0.02 165);
-  box-shadow: 0 0 0 1px color-mix(in oklch, var(--dz-green) 40%, transparent), 0 10px 30px -10px color-mix(in oklch, var(--dz-green) 60%, transparent);
+  background: var(--dz-brand-solid);
+  color: #fff;
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--dz-brand-solid) 40%, transparent), 0 10px 30px -10px color-mix(in oklch, var(--dz-brand-solid) 60%, transparent);
 }
-.pill-launch:hover { box-shadow: 0 0 0 1px var(--dz-green), 0 14px 40px -10px color-mix(in oklch, var(--dz-green) 75%, transparent); }
+.pill-launch:hover { box-shadow: 0 0 0 1px var(--dz-brand-solid), 0 14px 40px -10px color-mix(in oklch, var(--dz-brand-solid) 75%, transparent); }
 /* Topbar "New" — ink, so the one primary action lives in the neutral palette
    (matches the black avatar + the sidebar create square) instead of a lone green
    fill that reads as an outcast. --foreground/--background invert with the theme. */

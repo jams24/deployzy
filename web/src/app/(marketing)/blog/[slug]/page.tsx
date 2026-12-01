@@ -424,7 +424,7 @@ export default async function BlogPostPage({
               <div className="panel p-5">
                 <div className="flex items-center gap-2 mb-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/logo-mark.png" alt="Deployzy" className="h-7 w-7 rounded-md" />
+                  <img src="/logo-tile.png" alt="Deployzy" className="h-7 w-7 rounded-md" />
                   <span className="font-bold text-sm">Deployzy</span>
                 </div>
                 <p className="mb-4 text-[13.5px] leading-relaxed text-muted-foreground">

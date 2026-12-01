@@ -386,7 +386,7 @@ export default function ProjectOverviewPage() {
                             on ? "border-brand bg-brand" : isCurrent ? "border-transparent" : "border-foreground/25",
                           )}>
                             {on && <span className="h-1.5 w-1.5 rounded-full bg-[oklch(0.16_0.02_165)]" />}
-                            {isCurrent && <span className="live-dot bg-brand" aria-hidden />}
+                            {isCurrent && <span className="live-dot" aria-hidden />}
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-[14px] font-medium">{c.message}</span>

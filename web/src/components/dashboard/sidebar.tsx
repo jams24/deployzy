@@ -111,7 +111,7 @@ export function Sidebar({ onNavigate, onClose, className }: { onNavigate?: () =>
         <Link href="/" onClick={onNavigate} className="group flex items-center gap-2.5">
           <span className="relative">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-mark.png" alt="" className="h-7 w-7 rounded-lg transition-transform duration-300 group-hover:rotate-[8deg] group-hover:scale-105" />
+            <img src="/logo-tile.png" alt="" className="h-7 w-7 rounded-lg transition-transform duration-300 group-hover:rotate-[8deg] group-hover:scale-105" />
             <span aria-hidden className="absolute inset-0 rounded-lg bg-brand/0 blur-md transition-colors duration-300 group-hover:bg-brand/30" />
           </span>
           <span className="text-[15px] font-semibold tracking-tight text-foreground">Deployzy</span>

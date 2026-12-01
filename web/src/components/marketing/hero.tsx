@@ -206,7 +206,7 @@ function Backdrop() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
       {/* aurora blobs */}
-      <div className="animate-aurora-a absolute -top-32 left-[8%] h-[420px] w-[560px] rounded-full bg-emerald-500/[0.16] blur-[110px] dark:bg-emerald-500/[0.13]" />
+      <div className="animate-aurora-a absolute -top-32 left-[8%] h-[420px] w-[560px] rounded-full bg-brand/[0.16] blur-[110px] dark:bg-brand/[0.13]" />
       <div className="animate-aurora-b absolute -top-20 right-[4%] h-[380px] w-[520px] rounded-full bg-cyan-500/[0.12] blur-[110px] dark:bg-cyan-400/[0.10]" />
       <div className="animate-aurora-a absolute top-64 left-[38%] h-[300px] w-[420px] rounded-full bg-violet-500/[0.08] blur-[120px]" style={{ animationDelay: "-8s" }} />
       {/* grid with radial mask */}

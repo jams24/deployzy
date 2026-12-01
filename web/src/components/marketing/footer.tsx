@@ -37,7 +37,7 @@ export function Footer() {
         <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-6">
           <div className="col-span-2">
             <Link href="/" className="group inline-flex items-center gap-2.5" aria-label="Deployzy home">
-              <img src="/logo-mark.png" alt="" className="h-8 w-8 rounded-lg transition-transform duration-300 group-hover:rotate-[8deg]" />
+              <img src="/logo-tile.png" alt="" className="h-8 w-8 rounded-lg transition-transform duration-300 group-hover:rotate-[8deg]" />
               <span className="text-[17px] font-semibold tracking-[-0.02em]">Deployzy</span>
             </Link>
             <p className="mt-4 max-w-xs text-[14.5px] leading-relaxed text-muted-foreground">

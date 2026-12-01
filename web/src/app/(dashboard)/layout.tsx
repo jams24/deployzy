@@ -116,7 +116,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
       )}
       <Link href="/overview" aria-label="Deployzy home" className="shrink-0 md:hidden">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo-mark.png" alt="" className="h-7 w-7 rounded-lg" />
+        <img src="/logo-tile.png" alt="" className="h-7 w-7 rounded-lg" />
       </Link>
 
       <span className="min-w-0 flex-1 truncate pl-1.5 text-[15px] font-semibold tracking-tight text-foreground md:pl-0">{pageTitle(pathname)}</span>

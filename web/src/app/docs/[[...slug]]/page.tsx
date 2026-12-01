@@ -232,7 +232,7 @@ function DocsHeader({
     <header className="sticky top-0 z-40 border-b border-foreground/[0.08] bg-background/90 backdrop-blur-xl">
       <div className="relative mx-auto flex h-14 max-w-[90rem] items-center gap-3 px-4 lg:px-9">
         <Link href={base || "/"} className="flex shrink-0 items-center gap-2.5" aria-label="Deployzy Docs home">
-          <img src="/logo-mark.png" alt="" className="h-7 w-7 rounded-lg" />
+          <img src="/logo-tile.png" alt="" className="h-7 w-7 rounded-lg" />
           <span className="text-[15px] font-semibold tracking-[-0.01em]">Deployzy</span>
           <span className="rounded-md bg-brand/10 px-1.5 py-0.5 text-[11px] font-semibold text-brand">Docs</span>
         </Link>
@@ -480,7 +480,7 @@ function MobileNav({
       <div className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] flex-col border-r border-foreground/[0.08] bg-background shadow-2xl">
         <div className="flex h-14 shrink-0 items-center justify-between px-5">
           <Link href={base || "/"} onClick={onClose} className="flex items-center gap-2.5">
-            <img src="/logo-mark.png" alt="" className="h-7 w-7 rounded-lg" />
+            <img src="/logo-tile.png" alt="" className="h-7 w-7 rounded-lg" />
             <span className="text-[15px] font-semibold">Deployzy</span>
             <span className="rounded-md bg-brand/10 px-1.5 py-0.5 text-[11px] font-semibold text-brand">Docs</span>
           </Link>

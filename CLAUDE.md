@@ -201,7 +201,7 @@ proxy to `127.0.0.1` (local). If non-empty, proxy to that IP (BYOC remote VPS).
 
 ### Email
 All emails go through Brevo SMTP. Use `notify.BroadcastEmail()` or `notify.DeployFailedEmail()`
-which wrap content in the brand shell (real logo via `https://deployzy.com/logo-dark.svg`, footer
+which wrap content in the brand shell (logo PNG `https://deployzy.com/logo-email.png` — never SVG, Gmail/Outlook drop it — footer
 with `support@deployzy.com`). Never send raw HTML without the brand shell.
 
 ### Database schema changes

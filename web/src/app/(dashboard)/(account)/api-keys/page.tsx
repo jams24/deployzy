@@ -411,7 +411,7 @@ export default function ApiKeysPage() {
               <ul className="mt-4 space-y-2">
                 {byokKeys.map((k) => (
                   <li key={k.provider} className="flex items-center gap-3 rounded-2xl border border-[var(--dz-hairline)] px-3.5 py-2.5">
-                    <span className="relative inline-flex h-2 w-2 shrink-0"><span className="live-dot bg-brand" aria-hidden /></span>
+                    <span className="relative inline-flex h-2 w-2 shrink-0"><span className="live-dot" aria-hidden /></span>
                     <span className="text-[14px] font-medium">{providerLabel(k.provider)}</span>
                     <code className="min-w-0 truncate font-mono text-[12.5px] text-muted-foreground">{k.preview}</code>
                     <span className="ml-auto hidden text-[12.5px] text-muted-foreground sm:inline">In use</span>

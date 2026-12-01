@@ -133,7 +133,7 @@ func brandShell(cardHTML, footerNote string) string {
         <tr>
           <td align="center" style="padding-bottom:32px;">
             <a href="https://deployzy.com" style="text-decoration:none;display:inline-block;">
-              <img src="https://deployzy.com/logo-dark.svg" width="140" height="28" alt="Deployzy" style="display:block;border:0;"/>
+              <img src="https://deployzy.com/logo-email.png" width="164" height="28" alt="Deployzy" style="display:block;border:0;height:28px;width:164px;"/>
             </a>
           </td>
         </tr>

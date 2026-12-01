@@ -20,7 +20,7 @@ function BrandPanel() {
         <div className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-64 bg-gradient-to-t from-[#0b0c10] via-[#0b0c10]/85 to-transparent" />
 
         <Link href="/" className="flex w-fit items-center gap-2.5 text-[17px] font-semibold tracking-[-0.02em]">
-          <img src="/logo-mark.png" alt="" className="h-9 w-9 rounded-lg" /> Deployzy
+          <img src="/logo-tile.png" alt="" className="h-9 w-9 rounded-lg" /> Deployzy
         </Link>
 
         <div className="max-w-md">
@@ -69,7 +69,7 @@ export function AuthShell({
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_70%_100%_at_50%_0%,color-mix(in_oklch,var(--dz-green)_12%,transparent),transparent)] lg:hidden" />
         <header className="relative flex items-center justify-between lg:justify-end">
           <Link href="/" className="flex items-center gap-2.5 text-[17px] font-semibold tracking-[-0.02em] lg:hidden">
-            <img src="/logo-mark.png" alt="" className="h-8 w-8 rounded-lg" /> Deployzy
+            <img src="/logo-tile.png" alt="" className="h-8 w-8 rounded-lg" /> Deployzy
           </Link>
           <Link href="/" className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13.5px] text-muted-foreground transition-colors hover:text-foreground">
             <ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Back to site</span>
@@ -285,7 +285,7 @@ export function StatusScreen({
       </div>
       <div className="rise relative w-full max-w-[400px] text-center">
         <Link href="/" aria-label="Deployzy home" className="mx-auto block w-fit">
-          <img src="/logo-mark.png" alt="" className="h-11 w-11 rounded-xl" />
+          <img src="/logo-tile.png" alt="" className="h-11 w-11 rounded-xl" />
         </Link>
         {badge && <div className="mt-8 flex justify-center">{badge}</div>}
         <h1 className={`${badge ? "mt-5" : "mt-8"} text-[clamp(1.8rem,5vw,2.2rem)] font-semibold leading-[1.08] tracking-[-0.035em]`}>{title}</h1>

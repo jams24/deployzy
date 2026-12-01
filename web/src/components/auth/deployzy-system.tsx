@@ -1,14 +1,14 @@
 "use client";
 
 // "The Deployzy System" — a generative brand panel (Greptile-inspired, our
-// palette). A woven lattice of flowing lines in green→cyan, bulging like a
+// palette). A woven lattice of flowing lines in brand blue→cyan, bulging like a
 // cylinder down the centre, with a few floating wireframe-globe tiles over it.
 // Canvas animates with rAF; under prefers-reduced-motion it paints one frame.
 
 import { useEffect, useRef, type CSSProperties } from "react";
 import { useMediaQuery } from "@/lib/use-media-query";
 
-const GREEN = "52, 211, 153"; // #34d399
+const GREEN = "110, 142, 255"; // brand blue #6E8EFF (name kept: lattice primary)
 const CYAN = "34, 211, 238";  // #22d3ee
 
 // Floating tiles laid down the central column (positions are % of the panel).

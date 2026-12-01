@@ -54,8 +54,8 @@ export function UpgradeDialogHost() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15">
-            <LightningIcon className="h-6 w-6 text-emerald-500" />
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand/15">
+            <LightningIcon className="h-6 w-6 text-brand" />
           </div>
           <DialogTitle className="text-center pt-2">You&apos;ve reached a plan limit</DialogTitle>
           <DialogDescription className="text-center">

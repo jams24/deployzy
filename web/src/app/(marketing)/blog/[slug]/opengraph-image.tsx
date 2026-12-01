@@ -55,13 +55,12 @@ export default async function Image({
               width: "56px",
               height: "56px",
               borderRadius: "14px",
-              background: "#34d399",
-              color: "#052e1b",
-              fontSize: "34px",
-              fontWeight: 800,
+              background: "#2B59FF",
             }}
           >
-            D
+            <svg width="36" height="36" viewBox="5 4 22.58 24">
+              <path fill="#ffffff" d="M6 5H16A11 11 0 0 1 25.8 11H6Z M6 13H26.58A11 11 0 0 1 26.58 19H6Z M6 21H25.8A11 11 0 0 1 16 27H6Z" />
+            </svg>
           </div>
           <span style={{ fontSize: "34px", fontWeight: 700 }}>Deployzy</span>
           {category ? (
@@ -71,8 +70,8 @@ export default async function Image({
                 fontSize: "22px",
                 padding: "6px 16px",
                 borderRadius: "999px",
-                background: "rgba(52,211,153,0.15)",
-                color: "#34d399",
+                background: "rgba(43,89,255,0.2)",
+                color: "#9DB2FF",
               }}
             >
               {category}

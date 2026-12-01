@@ -39,7 +39,7 @@ function onAnchor(href: string, e: React.MouseEvent, path: string) {
 function Logo() {
   return (
     <Link href="/" className="group flex items-center gap-2.5" aria-label="Deployzy home">
-      <img src="/logo-mark.png" alt="" className="h-8 w-8 rounded-lg transition-transform duration-300 group-hover:rotate-[8deg]" />
+      <img src="/logo-tile.png" alt="" className="h-8 w-8 rounded-lg transition-transform duration-300 group-hover:rotate-[8deg]" />
       <span className="text-[17px] font-semibold tracking-[-0.02em]">Deployzy</span>
     </Link>
   );

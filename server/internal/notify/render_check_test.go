@@ -17,7 +17,7 @@ func TestAllEmailsUseBrandShell(t *testing.T) {
 		"broadcast":    BroadcastEmail("Hi", "<p>body</p>"),
 	}
 	for name, html := range cases {
-		if !strings.Contains(html, "logo-dark.svg") {
+		if !strings.Contains(html, "logo-email.png") {
 			t.Errorf("%s: missing brand logo", name)
 		}
 		if !strings.Contains(html, "support@deployzy.com") {

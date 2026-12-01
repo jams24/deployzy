@@ -124,7 +124,7 @@ export default function ProjectMetricsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-[13.5px] text-muted-foreground">
-          <span className="relative inline-flex h-2 w-2"><span className="live-dot bg-brand" aria-hidden /></span>
+          <span className="relative inline-flex h-2 w-2"><span className="live-dot" aria-hidden /></span>
           Live · updates every 30 seconds
         </p>
         <Segmented label="Time range" value={range} options={RANGES} onChange={(r) => setRange(r)} className="w-full sm:w-auto" />

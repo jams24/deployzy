@@ -135,7 +135,7 @@ export default function ProjectAnalyticsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         {live > 0 ? (
           <p className="inline-flex items-center gap-2 rounded-full bg-brand/10 px-3 py-1 text-[13.5px] font-medium text-[var(--dz-green-strong)] dark:text-brand">
-            <span className="relative inline-flex h-2 w-2"><span className="live-dot bg-brand" aria-hidden /></span>
+            <span className="relative inline-flex h-2 w-2"><span className="live-dot" aria-hidden /></span>
             {live} visitor{live === 1 ? "" : "s"} right now
           </p>
         ) : (

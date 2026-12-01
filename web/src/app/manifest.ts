@@ -1,8 +1,7 @@
 import type { MetadataRoute } from "next";
 
-// PWA / mobile home-screen manifest. Icons are the Deployzy rocket mark
-// (matching favicon.ico, icon.png and the in-app header logo). The dark tile
-// background matches the artwork, so we keep the theme dark here too.
+// PWA / mobile home-screen manifest. Icons are the Deployzy "Rack" mark on the
+// brand-blue tile (matching favicon.ico, icon.png and the in-app logo).
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Deployzy",
@@ -11,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Deploy apps from GitHub, tunnel your localhost, and manage databases — on your own VPS.",
     start_url: "/",
     display: "standalone",
-    background_color: "#0D1117",
-    theme_color: "#0D1117",
+    background_color: "#0B0C0F",
+    theme_color: "#0B0C0F",
     icons: [
       { src: "/favicon-16.png", sizes: "16x16", type: "image/png" },
       { src: "/favicon-32.png", sizes: "32x32", type: "image/png" },

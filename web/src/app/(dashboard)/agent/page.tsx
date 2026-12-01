@@ -19,7 +19,7 @@ type Msg = {
 };
 
 const toneText: Record<string, string> = {
-  brand: "text-emerald-500",
+  brand: "text-brand",
   rose: "text-rose-500",
   sky: "text-sky-500",
   violet: "text-violet-500",
@@ -58,7 +58,7 @@ function renderMd(text: string): string {
   let h = esc(text);
   h = h.replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-muted text-[0.85em] font-mono">$1</code>');
   h = h.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  h = h.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener" class="text-emerald-500 hover:underline">$1</a>');
+  h = h.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener" class="text-brand hover:underline">$1</a>');
   h = h.replace(/^### (.*)$/gm, '<div class="font-semibold mt-2">$1</div>');
   h = h.replace(/^## (.*)$/gm, '<div class="font-semibold text-base mt-2">$1</div>');
   h = h.replace(/\n/g, "<br/>");
@@ -235,7 +235,7 @@ export default function AgentPage() {
         <div className="flex items-center justify-between px-1">
           <div className="flex min-w-0 items-center gap-2">
             <span className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--dz-hairline)] py-1 pl-1.5 pr-2.5 text-[12.5px] font-medium text-muted-foreground sm:inline-flex">
-              <Image src="/logo-mark.png" alt="" width={15} height={15} className="rounded-sm" /> Deployzy Agent
+              <Image src="/logo-tile.png" alt="" width={15} height={15} className="rounded-sm" /> Deployzy Agent
             </span>
 
             {/* Engine picker: Deployzy default + any saved BYOK keys, and a link to add one */}
@@ -255,7 +255,7 @@ export default function AgentPage() {
                       <button key={e.id} onClick={() => selectEngine(e.id)}
                         className={`flex w-full items-center justify-between rounded-[9px] px-2.5 py-[7px] text-[13px] hover:bg-foreground/[0.06] ${engine === e.id ? "font-medium" : ""}`}>
                         <span className="flex items-center gap-1.5">
-                          {e.byok ? <KeyIcon className="h-3 w-3 text-emerald-500" /> : <Image src="/logo-mark.png" alt="" width={13} height={13} className="rounded-sm" />}
+                          {e.byok ? <KeyIcon className="h-3 w-3 text-emerald-500" /> : <Image src="/logo-tile.png" alt="" width={13} height={13} className="rounded-sm" />}
                           {e.label}
                         </span>
                         {engine === e.id && <CheckIcon className="h-3.5 w-3.5" />}
@@ -333,7 +333,7 @@ export default function AgentPage() {
           <div aria-hidden className="pointer-events-none absolute -top-8 left-2 h-52 w-52 rounded-full bg-brand/15 blur-[90px]" />
           <div className="relative">
             <div className="flex items-center gap-2.5">
-              <Image src="/logo-mark.png" alt="" width={40} height={40} className="rounded-[12px] shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]" priority />
+              <Image src="/logo-tile.png" alt="" width={40} height={40} className="rounded-[12px] shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]" priority />
               <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--dz-green-strong)] dark:text-brand">Agent · Beta</span>
             </div>
             <h1 className="mt-6 text-[32px] font-semibold leading-[1.08] tracking-[-0.03em] sm:text-[40px]">

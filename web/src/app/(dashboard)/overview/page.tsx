@@ -141,7 +141,7 @@ export default function OverviewPage() {
             {greeting()}, {firstName}.
           </h1>
           <p className="mt-1 flex items-center gap-2 text-[12.5px] text-muted-foreground">
-            {byTone.ok > 0 && <span className="live-dot bg-brand" />}
+            {byTone.ok > 0 && <span className="live-dot" />}
             {total === 0
               ? "Your deployment home base. Ship your first app in a minute."
               : byTone.bad > 0
