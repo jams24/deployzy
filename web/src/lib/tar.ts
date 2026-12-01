@@ -14,9 +14,18 @@ const IGNORE = [
   "__pycache__/", ".venv/", "venv/", ".env.local", "npm-debug.log",
 ];
 
+const IGNORE_DIRS = new Set(IGNORE.filter((i) => i.endsWith("/")).map((i) => i.slice(0, -1)));
+const IGNORE_FILES = new Set(IGNORE.filter((i) => !i.endsWith("/")));
+
+/** True when any folder in the path is an ignored folder (whole segment, so
+ *  "redist/" is kept), or the file itself is an ignored file. A trailing "/"
+ *  marks the path as a folder. */
 export function shouldIgnore(path: string): boolean {
-  const p = path.replace(/^\.\//, "");
-  return IGNORE.some((ig) => (ig.endsWith("/") ? p.includes(ig) : p.endsWith(ig) || p.split("/").pop() === ig));
+  const segs = path.replace(/^\.\//, "").split("/");
+  const isDir = segs[segs.length - 1] === "";
+  const dirs = segs.slice(0, -1);
+  if (dirs.some((d) => IGNORE_DIRS.has(d))) return true;
+  return !isDir && IGNORE_FILES.has(segs[segs.length - 1]);
 }
 
 function octal(n: number, len: number): string {

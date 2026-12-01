@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -648,35 +649,107 @@ func (s *Server) handleUploadProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	const maxUpload = 200 << 20 // 200 MB
-	body := http.MaxBytesReader(w, r.Body, maxUpload)
-	defer body.Close()
+	// Plan cap on the compressed body (Cloudflare caps everything at 100 MB).
+	maxUpload := int64(uploadMaxBytesFree)
+	if dbu, _ := s.db.GetUserByID(r.Context(), u.ID); dbu != nil && dbu.Plan != "" && dbu.Plan != "free" {
+		maxUpload = uploadMaxBytesPaid
+	} else if isAdmin, _ := s.db.IsUserAdmin(r.Context(), u.ID); isAdmin {
+		maxUpload = uploadMaxBytesPaid
+	}
+	if r.ContentLength > maxUpload {
+		writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("Upload is %d MB; your plan allows %d MB compressed. Leave out node_modules, build output and large media, or upgrade.", r.ContentLength>>20, maxUpload>>20))
+		return
+	}
 
-	if err := os.MkdirAll("/tmp/serverme-uploads", 0o755); err != nil {
+	done, ok := beginUpload(u.ID)
+	if !ok {
+		writeError(w, http.StatusTooManyRequests, "Another upload from your account is still in progress — wait for it to finish.")
+		return
+	}
+	defer done()
+
+	// The API server has no body read timeout (SSE needs that), so bound this
+	// request ourselves: a stalled client can't hold the slot forever.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(15 * time.Minute))
+
+	const stageDir = "/tmp/serverme-uploads"
+	if err := os.MkdirAll(stageDir, 0o700); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to stage upload")
 		return
 	}
-	// projectID is a validated, owned UUID (GetProject matched it), so it's safe
-	// to interpolate into the staging path.
-	tarPath := fmt.Sprintf("/tmp/serverme-uploads/%s.tar.gz", projectID)
-	f, err := os.Create(tarPath)
+	os.Chmod(stageDir, 0o700)
+	if free := diskFreeBytes(stageDir); free != 0 && free < uint64(2<<30) {
+		s.log.Error().Uint64("free_bytes", free).Msg("upload rejected: staging disk nearly full")
+		writeError(w, http.StatusServiceUnavailable, "Uploads are temporarily unavailable. Please try again shortly.")
+		return
+	}
+
+	// 1) Receive the raw body into a private temp file.
+	raw, err := os.CreateTemp(stageDir, "raw-*")
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to stage upload")
 		return
 	}
-	if _, err := io.Copy(f, body); err != nil {
-		f.Close()
-		os.Remove(tarPath)
-		writeError(w, http.StatusBadRequest, "upload failed (too large or interrupted)")
+	defer os.Remove(raw.Name())
+	defer raw.Close()
+	body := http.MaxBytesReader(w, r.Body, maxUpload)
+	if _, err := io.Copy(raw, body); err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("Upload is over your plan's %d MB limit (compressed). Leave out node_modules, build output and large media.", maxUpload>>20))
+			return
+		}
+		writeError(w, http.StatusBadRequest, "Upload was interrupted — please try again.")
 		return
 	}
-	f.Close()
+	if _, err := raw.Seek(0, io.SeekStart); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to stage upload")
+		return
+	}
+
+	// 2) Validate + rewrite into a clean tar.gz (see upload_safety.go).
+	clean, err := os.CreateTemp(stageDir, "clean-*")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to stage upload")
+		return
+	}
+	cleanName := clean.Name()
+	committed := false
+	defer func() {
+		if !committed {
+			os.Remove(cleanName)
+		}
+	}()
+	stats, err := sanitizeUploadArchive(raw, clean, defaultUploadLimits)
+	if cerr := clean.Close(); err == nil && cerr != nil {
+		err = cerr
+	}
+	if err != nil {
+		var bad errUnsafeUpload
+		if errors.As(err, &bad) {
+			s.log.Warn().Str("user", u.ID).Str("project", projectID).Str("reason", bad.msg).Msg("upload rejected")
+			writeError(w, http.StatusBadRequest, "Upload rejected: "+bad.msg)
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to process upload")
+		return
+	}
+
+	// 3) Atomically replace the project's build context. A failed upload above
+	// leaves the previous (working) context in place for redeploys.
+	// projectID is a validated, owned UUID (GetProject matched it).
+	tarPath := fmt.Sprintf("%s/%s.tar.gz", stageDir, projectID)
+	if err := os.Rename(cleanName, tarPath); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to stage upload")
+		return
+	}
+	committed = true
 
 	if err := s.db.SetProjectSource(r.Context(), projectID, "upload", ""); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to set deploy source")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "uploaded"})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "uploaded", "files": stats.Files, "bytes": stats.Bytes, "skipped": stats.Skipped})
 }
 
 func (s *Server) handleDeployProject(w http.ResponseWriter, r *http.Request) {

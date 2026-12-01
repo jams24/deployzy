@@ -1,14 +1,16 @@
 "use client";
 
-// Re-upload flow for "upload" projects: pick a folder → tar+gzip → push to the
-// upload endpoint → deploy. useReupload() owns the hidden folder input and the
+// Re-upload flow for "upload" projects: pick a folder → check + tar+gzip
+// (lib/upload.ts, same caps as the New Project upload) → push with progress →
+// deploy. useReupload() owns the hidden folder input and the
 // error toast, so a menu item can trigger it too; ReuploadButton wraps it.
 
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CircleNotchIcon, FolderOpenIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
-import { makeTarGz, shouldIgnore, type TarFile } from "@/lib/tar";
+import { friendlyUploadError, packUpload, pickedFromInput, prepareUpload, sendUpload } from "@/lib/upload";
+import { useSession } from "@/lib/use-me";
 import { API, headers } from "./project-shared";
 
 export function useReupload(projectId: string, onDeployed?: () => void) {
@@ -16,6 +18,7 @@ export function useReupload(projectId: string, onDeployed?: () => void) {
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const { me } = useSession();
 
   function start() {
     setErr(null);
@@ -32,37 +35,20 @@ export function useReupload(projectId: string, onDeployed?: () => void) {
     setErr(null);
     setBusy(true);
     try {
-      setPhase("Reading files…");
-      const rels = arr.map((f) => (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name);
-      const firstSeg = rels[0]?.split("/")[0];
-      const sameRoot = firstSeg && rels.every((r) => r.split("/")[0] === firstSeg);
-      const kept: TarFile[] = [];
-      let bytes = 0;
-      for (let i = 0; i < arr.length; i++) {
-        let rel = rels[i];
-        if (sameRoot && rel.includes("/")) rel = rel.slice(firstSeg!.length + 1);
-        if (!rel || shouldIgnore(rel)) continue;
-        const data = new Uint8Array(await arr[i].arrayBuffer());
-        kept.push({ path: rel, data }); bytes += data.length;
-      }
-      if (!kept.length) { setErr("That folder had no deployable files (everything was ignored)."); setBusy(false); setPhase(null); return; }
-      if (bytes > 190 * 1024 * 1024) { setErr(`Too large (${(bytes / 1048576).toFixed(0)} MB after ignoring node_modules). Trim it and retry.`); setBusy(false); setPhase(null); return; }
-
+      setPhase("Reading…");
+      const prep = await prepareUpload(await pickedFromInput(arr));
       setPhase("Compressing…");
-      const blob = await makeTarGz(kept);
-      setPhase(`Uploading ${(blob.size / 1048576).toFixed(1)} MB…`);
-      const token = localStorage.getItem("sm_token");
-      const up = await fetch(`${API}/api/v1/projects/${projectId}/upload`, {
-        method: "POST", headers: { Authorization: `Bearer ${token}` }, body: blob,
-      });
-      if (!up.ok) { const d = await up.json().catch(() => ({})); setErr(d.error || `Upload failed (HTTP ${up.status})`); setBusy(false); setPhase(null); return; }
+      const blob = await packUpload(prep.files, me?.plan);
+      setPhase("Uploading 0%");
+      await sendUpload(`${API}/api/v1/projects/${projectId}/upload`, localStorage.getItem("sm_token"), blob,
+        (f) => setPhase(`Uploading ${Math.round(f * 100)}%`));
       setPhase("Deploying…");
       await fetch(`${API}/api/v1/projects/${projectId}/deploy`, { method: "POST", headers: headers() });
       setPhase(null);
       setBusy(false);
       onDeployed?.();
     } catch (error) {
-      setErr(error instanceof Error ? error.message : "Re-upload failed");
+      setErr(friendlyUploadError(error, "Re-upload failed"));
       setBusy(false);
       setPhase(null);
     } finally {

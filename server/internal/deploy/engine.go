@@ -288,7 +288,7 @@ func (e *Engine) Deploy(ctx context.Context, project *db.Project) (retErr error)
 			defer runner.Exec(context.Background(), "rm", "-f", remoteTar)
 			extractTar = remoteTar
 		}
-		if out, err := runner.Run(ctx, "tar", "xzf", extractTar, "-C", cloneDir); err != nil {
+		if out, err := runner.Run(ctx, "tar", "--no-same-owner", "--no-same-permissions", "-xzf", extractTar, "-C", cloneDir); err != nil {
 			e.logMsg(ctx, project.ID, fmt.Sprintf("Extract failed: %s", trimLogs(string(out), 1000)), "error")
 			restoreOldState()
 			return fmt.Errorf("untar upload: %w", err)
