@@ -263,7 +263,10 @@ Your local server is now live at the public URL. Open the Inspector at \`http://
     title: "Installation",
     description: "Install the Deployzy CLI on any platform.",
     category: "Getting Started",
-    content: `## npm (recommended)
+    content: `> [!TIP]
+> \`npm install -g deployzy\` is the fastest path. Prefer Homebrew or a one-line shell script? Both are just below.
+
+## npm (recommended)
 
 Works on macOS, Linux, and Windows with Node.js 16+:
 
