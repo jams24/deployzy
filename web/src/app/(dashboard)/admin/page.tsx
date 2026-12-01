@@ -3714,45 +3714,58 @@ export default function AdminPage() {
                   <TopList title="Browsers" rows={analytics.top.browsers} />
                 </div>
 
-                {/* Busiest projects */}
+                {/* Busiest projects — grid rows with a sticky header (labels stay
+                    put while scrolling) and fixed metric columns so numbers group
+                    on the right instead of stretching across the whole width */}
                 <Card>
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-sm">Busiest projects</CardTitle>
+                    <CardTitle className="text-sm flex items-center justify-between">
+                      <span>Busiest projects</span>
+                      {analytics.projects.length > 0 && (
+                        <span className="text-[11px] font-normal text-muted-foreground">{analytics.projects.length} with traffic</span>
+                      )}
+                    </CardTitle>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="px-0 pb-0">
                     {analytics.projects.length === 0 ? (
                       <p className="py-8 text-center text-xs text-muted-foreground">No traffic recorded in this period.</p>
-                    ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead>
-                            <tr className="text-muted-foreground border-b border-border/50">
-                              <th className="text-left font-medium py-1.5">Project</th>
-                              <th className="text-right font-medium">Views</th>
-                              <th className="text-right font-medium">Visitors</th>
-                              <th className="text-right font-medium">Bots</th>
-                              <th className="text-right font-medium">Bandwidth</th>
-                              <th className="text-right font-medium">Errors</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {analytics.projects.map(pr => (
-                              <tr key={pr.project_id} className="border-b border-border/30 last:border-0">
-                                <td className="py-1.5">
-                                  <div className="font-medium">{pr.name}</div>
-                                  <div className="text-[10px] text-muted-foreground">{pr.owner_email || "—"}</div>
-                                </td>
-                                <td className="text-right font-mono">{fmtNum(pr.pageviews)}</td>
-                                <td className="text-right font-mono">{fmtNum(pr.visitors)}</td>
-                                <td className="text-right font-mono text-amber-600 dark:text-amber-400">{fmtNum(pr.bot_hits)}</td>
-                                <td className="text-right font-mono">{fmtBytes(pr.bytes)}</td>
-                                <td className={`text-right font-mono ${pr.error_hits > 0 ? "text-red-600 dark:text-red-400" : ""}`}>{fmtNum(pr.error_hits)}</td>
-                              </tr>
+                    ) : (() => {
+                      const cols = "grid grid-cols-[minmax(0,1fr)_4rem_4.5rem_4rem_5.5rem_4rem] items-center gap-3 px-4";
+                      const maxVis = Math.max(1, ...analytics.projects.map(p => p.visitors));
+                      return (
+                        <div className="max-h-[560px] overflow-auto">
+                          <div className="min-w-[640px]">
+                            <div className={`${cols} sticky top-0 z-10 border-b border-border/60 bg-card py-2 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground`}>
+                              <span>Project</span>
+                              <span className="text-right">Views</span>
+                              <span className="text-right">Visitors</span>
+                              <span className="text-right">Bots</span>
+                              <span className="text-right">Bandwidth</span>
+                              <span className="text-right">Errors</span>
+                            </div>
+                            {analytics.projects.map((pr, i) => (
+                              <div key={pr.project_id} className={`${cols} border-b border-border/25 py-2.5 transition-colors last:border-0 hover:bg-muted/30`}>
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <span className="w-4 shrink-0 text-right font-mono text-[11px] text-muted-foreground/50">{i + 1}</span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="truncate text-[13px] font-medium leading-tight">{pr.name}</div>
+                                    <div className="truncate text-[11px] leading-tight text-muted-foreground">{pr.owner_email || "—"}</div>
+                                    <div className="mt-1 h-1 w-full max-w-[150px] overflow-hidden rounded-full bg-foreground/[0.06]">
+                                      <div className="h-full rounded-full bg-[var(--dz-green-strong)]/70 dark:bg-brand/70" style={{ width: `${(pr.visitors / maxVis) * 100}%` }} />
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="text-right font-mono text-[12.5px] tabular-nums">{fmtNum(pr.pageviews)}</div>
+                                <div className="text-right font-mono text-[12.5px] tabular-nums">{fmtNum(pr.visitors)}</div>
+                                <div className="text-right font-mono text-[12.5px] tabular-nums text-amber-600 dark:text-amber-400">{fmtNum(pr.bot_hits)}</div>
+                                <div className="text-right font-mono text-[12.5px] tabular-nums">{fmtBytes(pr.bytes)}</div>
+                                <div className={`text-right font-mono text-[12.5px] tabular-nums ${pr.error_hits > 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground/50"}`}>{fmtNum(pr.error_hits)}</div>
+                              </div>
                             ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </CardContent>
                 </Card>
 
