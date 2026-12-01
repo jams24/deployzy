@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -128,7 +129,42 @@ func (d *DB) GetPlanLimits(ctx context.Context, plan string) (*PlanLimit, error)
 
 // CheckSubdomainAvailable checks if a subdomain is available for a user.
 // Returns: available (bool), reason (string)
+// reservedSystemSubdomains are platform/brand/infra hostnames that regular
+// users must never claim — doing so would let them impersonate Deployzy (e.g.
+// login.deployzy.com) or shadow a platform host. Admins bypass this so the
+// platform itself can use them (e.g. app.deployzy.com for the dashboard).
+var reservedSystemSubdomains = map[string]bool{
+	"app": true, "apps": true, "admin": true, "administrator": true, "dashboard": true,
+	"dash": true, "console": true, "panel": true, "cpanel": true, "portal": true,
+	"login": true, "signin": true, "sign-in": true, "signup": true, "sign-up": true,
+	"auth": true, "oauth": true, "sso": true, "account": true, "accounts": true,
+	"secure": true, "security": true, "billing": true, "pay": true, "payment": true,
+	"payments": true, "checkout": true, "invoice": true, "verify": true, "verification": true,
+	"api": true, "api2": true, "ws": true, "status": true, "health": true, "texis": true,
+	"registry": true, "cdn": true, "assets": true, "static": true, "img": true, "images": true,
+	"media": true, "files": true, "download": true, "downloads": true, "mail": true, "email": true,
+	"webmail": true, "smtp": true, "imap": true, "pop": true, "pop3": true, "mx": true,
+	"ns": true, "ns1": true, "ns2": true, "dns": true, "ftp": true, "sftp": true, "ssh": true,
+	"vpn": true, "proxy": true, "gateway": true, "www": true, "www2": true, "web": true,
+	"root": true, "support": true, "help": true, "helpdesk": true, "docs": true, "doc": true,
+	"documentation": true, "blog": true, "news": true, "store": true, "shop": true,
+	"go": true, "my": true, "me": true, "team": true, "teams": true, "internal": true,
+	"staging": true, "stage": true, "dev": true, "test": true, "demo": true, "beta": true,
+	"alpha": true, "cname": true, "database": true, "db": true, "metrics": true, "grafana": true,
+	"prometheus": true, "kibana": true, "deployzy": true, "official": true, "no-reply": true,
+	"noreply": true,
+}
+
 func (d *DB) CheckSubdomainAvailable(ctx context.Context, subdomain, userID string) (bool, string) {
+	sub := strings.ToLower(strings.TrimSpace(subdomain))
+	// Platform/brand subdomains are reserved — only admins may claim them.
+	if reservedSystemSubdomains[sub] {
+		var isAdmin bool
+		d.Pool.QueryRow(ctx, `SELECT is_admin FROM users WHERE id = $1`, userID).Scan(&isAdmin)
+		if !isAdmin {
+			return false, "this subdomain is reserved"
+		}
+	}
 	// Check if subdomain is reserved by someone else
 	var ownerID string
 	err := d.Pool.QueryRow(ctx,

@@ -45,6 +45,10 @@ function Logo() {
   );
 }
 
+// Canonical dashboard host — app.deployzy.com in prod, relative in dev so
+// localhost keeps working. Signed-out CTAs and the Dashboard link point here.
+const APP = process.env.NEXT_PUBLIC_APP_URL || "";
+
 export function Navbar() {
   const path = usePathname() || "/";
   const [open, setOpen] = useState(false);
@@ -175,15 +179,15 @@ export function Navbar() {
           <div className="hidden items-center gap-1.5 md:flex">
             <ThemeToggle className="rounded-full" />
             {loggedIn ? (
-              <Link href="/overview" className="pill pill-sm pill-launch pill-chev">
+              <Link href={`${APP}/overview`} className="pill pill-sm pill-launch pill-chev">
                 Dashboard
               </Link>
             ) : (
               <>
-                <Link href="/sign-in" className="rounded-full px-3.5 py-1.5 text-[14px] text-muted-foreground transition-colors hover:text-foreground">
+                <Link href={`${APP}/sign-in`} className="rounded-full px-3.5 py-1.5 text-[14px] text-muted-foreground transition-colors hover:text-foreground">
                   Sign in
                 </Link>
-                <Link href="/sign-up" className="pill pill-sm pill-launch pill-chev">
+                <Link href={`${APP}/sign-up`} className="pill pill-sm pill-launch pill-chev">
                   Get started
                 </Link>
               </>
@@ -256,15 +260,15 @@ export function Navbar() {
             </div>
             <div className="flex flex-col gap-2.5 border-t px-5 pt-4" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
               {loggedIn ? (
-                <Link href="/overview" className="pill pill-ink w-full">
+                <Link href={`${APP}/overview`} className="pill pill-ink w-full">
                   <LayoutDashboard className="h-4 w-4" /> Open dashboard
                 </Link>
               ) : (
                 <>
-                  <Link href="/sign-up" className="pill pill-launch w-full">
+                  <Link href={`${APP}/sign-up`} className="pill pill-launch w-full">
                     Start deploying free <ArrowRight className="h-4 w-4" />
                   </Link>
-                  <Link href="/sign-in" className="pill pill-line w-full">
+                  <Link href={`${APP}/sign-in`} className="pill pill-line w-full">
                     Sign in
                   </Link>
                 </>
