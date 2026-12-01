@@ -77,6 +77,10 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 	if polarClient != nil {
 		go s.runPolarReconciler()
 	}
+	// Same safety net for crypto: applies InventPay payments a webhook missed.
+	if billingClient != nil {
+		go s.runInventPayReconciler()
+	}
 
 	r := chi.NewRouter()
 

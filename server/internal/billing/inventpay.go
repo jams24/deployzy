@@ -50,10 +50,12 @@ type InvoiceResponse struct {
 }
 
 // PaymentStatus is the response from checking payment status.
+// CurrentBalance is a json.Number because InventPay sends it as a string
+// ("0") — a float64 field made the whole decode fail.
 type PaymentStatus struct {
-	Status         string  `json:"status"`
-	CurrentBalance float64 `json:"currentBalance"`
-	Confirmations  int     `json:"confirmations"`
+	Status         string      `json:"status"` // PENDING, PROCESSING, COMPLETED, EXPIRED, CANCELLED, FAILED, UNDERPAID
+	CurrentBalance json.Number `json:"currentBalance"`
+	Confirmations  int         `json:"confirmations"`
 }
 
 // WebhookPayload is the payload sent by InventPay webhooks.
@@ -113,9 +115,14 @@ func (ip *InventPay) GetPaymentStatus(paymentID string) (*PaymentStatus, error) 
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("inventpay status (%d)", resp.StatusCode)
+	}
 
 	var result PaymentStatus
-	json.NewDecoder(resp.Body).Decode(&result)
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&result); err != nil {
+		return nil, fmt.Errorf("inventpay status: %w", err)
+	}
 	return &result, nil
 }
 

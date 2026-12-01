@@ -398,3 +398,60 @@ func (s *Server) runPolarReconciler() {
 		check()
 	}
 }
+
+// runInventPayReconciler is the crypto twin of runPolarReconciler: every 5
+// minutes it asks InventPay about our still-pending crypto checkouts (plans
+// and AI credit packs) and applies any that InventPay says are COMPLETED but
+// whose webhook never reached us. Activation goes through the same idempotent
+// path as the webhook, so a late webhook afterwards is just a replay.
+func (s *Server) runInventPayReconciler() {
+	checked := map[string]time.Time{} // payment id → last time we asked
+	check := func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		// 10 min: give the webhook first go. 72 h: confirmations can lag, but
+		// an invoice that old and still unpaid is abandoned.
+		pending, err := s.db.ListPendingCryptoPayments(ctx, 10*time.Minute, 72*time.Hour)
+		if err != nil {
+			s.log.Error().Err(err).Msg("inventpay reconciler: listing pending payments failed")
+			return
+		}
+		for _, p := range pending {
+			// Fresh invoices every pass; older ones (past the 30-min invoice
+			// expiry) only hourly, so abandoned checkouts don't hammer the API.
+			if last, ok := checked[p.PaymentID]; ok && time.Since(p.CreatedAt) > time.Hour && time.Since(last) < time.Hour {
+				continue
+			}
+			checked[p.PaymentID] = time.Now()
+			st, err := s.billing.GetPaymentStatus(p.PaymentID)
+			if err != nil {
+				s.log.Debug().Err(err).Str("payment_id", p.PaymentID).Msg("inventpay reconciler: status check failed")
+				continue
+			}
+			if st.Status != "COMPLETED" {
+				continue
+			}
+			out := s.activatePaidSubscription(ctx, p.PaymentID)
+			out.Detail = strings.TrimSpace("auto-applied by the reconciler · " + out.Detail)
+			s.recordPaymentEvent("inventpay", "payment.completed (reconciled)", out)
+			s.log.Warn().Str("payment_id", p.PaymentID).Str("kind", p.Kind).Str("outcome", out.Outcome).
+				Msg("inventpay reconciler applied a missed payment")
+			s.alertAdmins("reconciled-"+p.PaymentID, fmt.Sprintf(
+				"🧾 A paid crypto %s ($%.2f) had not been applied, so the reconciler applied it (%s). "+
+					"InventPay webhooks may be failing — check Admin → Payments.", p.Kind, p.Amount, out.Outcome))
+		}
+		// Forget ids that have aged out of the window.
+		for id, t := range checked {
+			if time.Since(t) > 80*time.Hour {
+				delete(checked, id)
+			}
+		}
+	}
+	time.Sleep(2 * time.Minute) // let the server settle after a restart
+	check()
+	t := time.NewTicker(5 * time.Minute)
+	defer t.Stop()
+	for range t.C {
+		check()
+	}
+}
