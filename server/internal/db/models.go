@@ -477,3 +477,27 @@ func (d *DB) SetUserPassword(ctx context.Context, userID, password string) error
 	_, err = d.Pool.Exec(ctx, `UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1`, userID, string(hash))
 	return err
 }
+
+// GetUserByGitHubID returns the account linked to a GitHub user id, or nil.
+func (d *DB) GetUserByGitHubID(ctx context.Context, githubID int64) (*User, error) {
+	var id string
+	err := d.Pool.QueryRow(ctx, `SELECT id FROM users WHERE github_id = $1`, githubID).Scan(&id)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return d.GetUserByID(ctx, id)
+}
+
+// LinkGitHubID records the GitHub user id on an account that has none yet.
+// It never moves a GitHub identity between accounts (unique index) or
+// overwrites an existing link.
+func (d *DB) LinkGitHubID(ctx context.Context, userID string, githubID int64) error {
+	_, err := d.Pool.Exec(ctx,
+		`UPDATE users SET github_id = $2 WHERE id = $1 AND github_id IS NULL
+		   AND NOT EXISTS (SELECT 1 FROM users WHERE github_id = $2)`,
+		userID, githubID)
+	return err
+}

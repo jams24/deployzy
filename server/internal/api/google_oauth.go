@@ -128,6 +128,13 @@ func (s *Server) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 		s.db.MarkEmailVerified(r.Context(), user.ID)
 	}
 
+	// Same gates as password login: suspended accounts and banned networks
+	// were able to sign in through Google.
+	if msg := s.oauthLoginBlocked(r, user.ID); msg != "" {
+		redirectWithError(w, r, s.google.FrontendURL, msg)
+		return
+	}
+
 	token, err := s.jwt.Generate(user.ID, user.Email, user.Plan)
 	if err != nil {
 		redirectWithError(w, r, s.google.FrontendURL, "Token generation failed")

@@ -61,7 +61,7 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 	if stateParam == "" || stateCookie == nil || stateCookie.Value == "" ||
 		subtle.ConstantTimeCompare([]byte(stateParam), []byte(stateCookie.Value)) != 1 {
 		s.log.Warn().Msg("GitHub OAuth state mismatch — possible CSRF attempt")
-		http.Redirect(w, r, s.appURL()+"/projects?error=invalid_state", http.StatusFound)
+		s.ghFail(w, r, "invalid_state")
 		return
 	}
 	// Consume the cookie so it can't be replayed.
@@ -69,7 +69,7 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 
 	code := r.URL.Query().Get("code")
 	if code == "" {
-		http.Redirect(w, r, s.appURL()+"/projects?error=github_denied", http.StatusFound)
+		s.ghFail(w, r, "github_denied")
 		return
 	}
 
@@ -77,7 +77,7 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 	tokenResp, err := s.deployer.GitHub.ExchangeCodeForToken(code)
 	if err != nil || tokenResp.AccessToken == "" {
 		s.log.Error().Err(err).Msg("GitHub token exchange failed")
-		http.Redirect(w, r, s.appURL()+"/projects?error=token_exchange", http.StatusFound)
+		s.ghFail(w, r, "token_exchange")
 		return
 	}
 
@@ -85,7 +85,7 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 	ghUser, err := getGitHubUser(tokenResp.AccessToken)
 	if err != nil {
 		s.log.Error().Err(err).Msg("GitHub user info failed")
-		http.Redirect(w, r, s.appURL()+"/projects?error=user_info", http.StatusFound)
+		s.ghFail(w, r, "user_info")
 		return
 	}
 
@@ -102,6 +102,14 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+	}
+
+	// "Sign in with GitHub" reuses this callback (GitHub only allows the
+	// callback URLs registered on the App); the start endpoint marks the flow.
+	if c, _ := r.Cookie(ghLoginCookie); c != nil && c.Value == "1" {
+		http.SetCookie(w, &http.Cookie{Name: ghLoginCookie, Value: "", Path: "/", MaxAge: -1})
+		s.finishGitHubLogin(w, r, tokenResp, ghUser, installID)
+		return
 	}
 
 	// Hand the dashboard a one-time code, NOT the token: anything in a URL ends
@@ -621,7 +629,10 @@ func previewSubdomain(parent string, pr int) string {
 }
 
 type ghUser struct {
+	ID    int64  `json:"id"`
 	Login string `json:"login"`
+	Name  string `json:"name"`
+	Email string `json:"email"` // public profile email; GitHub only allows verified ones
 }
 
 func getGitHubUser(accessToken string) (*ghUser, error) {

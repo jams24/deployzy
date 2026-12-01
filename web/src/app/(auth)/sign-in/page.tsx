@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Mail, Lock } from "lucide-react";
-import { AuthShell, GoogleButton, OrDivider, Field, FormError, SubmitButton } from "@/components/auth/auth-shell";
+import { AuthShell, OAuthButtons, OrDivider, Field, FormError, SubmitButton } from "@/components/auth/auth-shell";
 import { api, ApiError } from "@/lib/api";
 
 function SignInForm() {
@@ -12,7 +12,8 @@ function SignInForm() {
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  // Google/GitHub sign-in failures come back as ?error=<message>.
+  const [error, setError] = useState(() => searchParams.get("error") || "");
   const [loading, setLoading] = useState(false);
 
   // Already signed in (e.g. followed "Sign in" from the marketing/docs nav while
@@ -57,7 +58,7 @@ function SignInForm() {
       subtitle="Sign in to deploy, tunnel and manage your apps."
       footer={<>New to Deployzy?{" "}<Link href="/sign-up" className="font-medium text-foreground underline decoration-brand/50 underline-offset-4 hover:decoration-brand">Create an account</Link></>}
     >
-      <GoogleButton />
+      <OAuthButtons />
       <OrDivider />
       <form onSubmit={handleSubmit} className="space-y-4">
         <FormError message={error} />

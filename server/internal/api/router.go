@@ -136,6 +136,8 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 		// Google OAuth
 		r.Get("/auth/google", s.handleGoogleLogin)
 		r.Get("/auth/google/callback", s.handleGoogleCallback)
+		// GitHub sign-in / sign-up (shares the /github/callback route).
+		r.Get("/auth/github", s.handleGitHubLoginStart)
 		r.Get("/auth/poll/{state}", s.handleAuthPoll)
 
 		// Health

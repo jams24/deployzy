@@ -3,7 +3,7 @@
 import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
-import { StatusBadge, StatusScreen } from "@/components/auth/auth-shell";
+import { AFTER_LOGIN_KEY, StatusBadge, StatusScreen } from "@/components/auth/auth-shell";
 
 function CallbackHandler() {
   const router = useRouter();
@@ -13,7 +13,15 @@ function CallbackHandler() {
     const token = searchParams.get("token");
     if (token) {
       api.setToken(token);
-      router.replace("/overview");
+      // Don't leave the session token sitting in history.
+      window.history.replaceState({}, "", "/auth/callback");
+      let next = "/overview";
+      try {
+        const saved = sessionStorage.getItem(AFTER_LOGIN_KEY);
+        sessionStorage.removeItem(AFTER_LOGIN_KEY);
+        if (saved && saved.startsWith("/") && !saved.startsWith("//")) next = saved;
+      } catch {}
+      router.replace(next);
     } else {
       router.replace("/sign-in?error=Authentication failed");
     }

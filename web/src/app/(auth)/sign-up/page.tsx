@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Mail, Lock, User } from "lucide-react";
-import { ApiKeyReveal, AuthShell, GoogleButton, OrDivider, Field, FormError, SubmitButton } from "@/components/auth/auth-shell";
+import { ApiKeyReveal, AuthShell, OAuthButtons, OrDivider, Field, FormError, SubmitButton } from "@/components/auth/auth-shell";
 import { api } from "@/lib/api";
 
 function SignUpForm() {
@@ -76,7 +76,7 @@ function SignUpForm() {
       subtitle="Free to start. Deploy your first app or tunnel in under a minute."
       footer={<>Already have an account?{" "}<Link href="/sign-in" className="font-medium text-foreground underline decoration-brand/50 underline-offset-4 hover:decoration-brand">Sign in</Link></>}
     >
-      <GoogleButton />
+      <OAuthButtons />
       <OrDivider />
       <form onSubmit={handleSubmit} className="space-y-4">
         <FormError message={error} />
