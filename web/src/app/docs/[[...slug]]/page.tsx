@@ -55,14 +55,6 @@ const categoryIcons: Record<string, React.ReactNode> = {
   book: <BookOpen className="h-3.5 w-3.5" />,
 };
 
-const categoryBigIcons: Record<string, React.ReactNode> = {
-  rocket: <Rocket className="h-5 w-5" />,
-  terminal: <Terminal className="h-5 w-5" />,
-  code: <Code className="h-5 w-5" />,
-  package: <Package className="h-5 w-5" />,
-  book: <BookOpen className="h-5 w-5" />,
-};
-
 // GitHub-style admonitions: `> [!TIP]`, `> [!WARNING]`, etc. Each gets its own
 // icon + colour so callouts read at a glance. Plain `>` falls back to Note.
 const CALLOUTS: Record<
@@ -132,16 +124,20 @@ export default function DocsPage({
           </div>
           {mobileNav && (
             <div className="max-h-[calc(100dvh-8rem)] overflow-y-auto border-t pb-6 pt-4" onClick={() => setMobileNav(false)}>
-              <DocsTabs activeTab={activeTab} />
+              <DocsTabs activeTab={activeTab} className="mb-4 gap-6 border-b px-6" />
               <DocsSidebar pathname={pathname} activeTab={activeTab} />
             </div>
           )}
         </div>
 
+        {/* Desktop: Brimble-style full-width section tabs under the navbar */}
+        <div className="frost sticky top-16 z-30 hidden border-b lg:block">
+          <DocsTabs activeTab={activeTab} className="mx-auto h-12 max-w-[1400px] gap-8 px-7" />
+        </div>
+
         <div className="mx-auto flex w-full max-w-[1400px] overflow-x-clip">
           {/* Desktop sidebar */}
-          <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-72 shrink-0 overflow-y-auto border-r pb-6 pt-5 lg:block">
-            <DocsTabs activeTab={activeTab} />
+          <aside className="sticky top-28 hidden h-[calc(100vh-7rem)] w-72 shrink-0 overflow-y-auto border-r pb-6 pt-6 lg:block">
             <div className="mb-5 px-4">
               <button
                 type="button"
@@ -238,10 +234,10 @@ export default function DocsPage({
 // Brimble-style top tabs above the sidebar: Documentation / API Reference / SDKs.
 // The active tab comes from the current page's category, so these are plain
 // links with an underlined active state (no local state to keep in sync).
-function DocsTabs({ activeTab }: { activeTab: DocTab }) {
+function DocsTabs({ activeTab, className }: { activeTab: DocTab; className?: string }) {
   const base = useDocsBase();
   return (
-    <div className="mb-5 flex items-center gap-5 overflow-x-auto border-b px-4">
+    <nav aria-label="Documentation sections" className={cn("flex items-stretch", className)}>
       {docTabs.map((tab) => {
         const active = tab.name === activeTab.name;
         return (
@@ -250,7 +246,7 @@ function DocsTabs({ activeTab }: { activeTab: DocTab }) {
             href={`${base}/${firstSlugOfTab(tab)}`}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative -mb-px whitespace-nowrap border-b-2 pb-2.5 pt-0.5 text-[14px] tracking-[-0.01em] transition-colors",
+              "-mb-px flex shrink-0 items-center whitespace-nowrap border-b-2 py-2.5 text-[14px] tracking-[-0.01em] transition-colors",
               active
                 ? "border-brand font-semibold text-foreground"
                 : "border-transparent text-muted-foreground hover:text-foreground",
@@ -260,7 +256,7 @@ function DocsTabs({ activeTab }: { activeTab: DocTab }) {
           </Link>
         );
       })}
-    </div>
+    </nav>
   );
 }
 
@@ -339,7 +335,7 @@ function TableOfContents({ content }: { content: string }) {
   if (headings.length < 2) return null;
 
   return (
-    <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-60 shrink-0 overflow-y-auto py-12 pr-6 xl:block">
+    <aside className="sticky top-28 hidden h-[calc(100vh-7rem)] w-60 shrink-0 overflow-y-auto py-12 pr-6 xl:block">
       <p className="mb-3 flex items-center gap-2 text-[13px] font-semibold tracking-[-0.01em] text-foreground">
         <List className="h-3.5 w-3.5 text-foreground/70" />
         On this page
@@ -379,39 +375,43 @@ function DocContent({ doc, showHome }: { doc: DocPage; showHome?: boolean }) {
   );
 }
 
-// Beginner "start here" hub, shown on the Introduction page: a card per section
-// with its first page as the primary jump-in link, so a newcomer sees the whole
-// map at a glance instead of only the intro prose.
+// Brimble-style "Get started" hub on the Introduction page: a card per key page
+// with its title and one-line description (pulled from the doc itself, so the
+// cards never drift from the pages they link to).
+const HOME_CARDS = [
+  "quickstart",
+  "installation",
+  "authentication",
+  "cli/http",
+  "cli/deploy",
+  "guides/custom-domains",
+  "guides/webhooks",
+  "api/overview",
+  "sdks/javascript",
+];
+
 function DocsHome() {
   const base = useDocsBase();
+  const cards = HOME_CARDS.map((slug) => getDoc(slug)).filter((d): d is DocPage => !!d);
   return (
-    <div className="mt-10">
-      <div className="grid gap-3.5 sm:grid-cols-2">
-        {categories.map((cat) => (
-          <div key={cat.name} className="panel group flex flex-col p-5 transition-colors hover:border-brand/40">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand/[0.1] text-brand">
-                {categoryBigIcons[cat.icon]}
-              </span>
-              <h3 className="text-[15.5px] font-semibold">{cat.name}</h3>
-            </div>
-            <ul className="mt-3.5 space-y-1.5">
-              {cat.pages.slice(0, 4).map((p) => (
-                <li key={p.slug}>
-                  <Link
-                    href={`${base}/${p.slug}`}
-                    className="flex items-center gap-1.5 text-[14px] text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    <ArrowRight className="h-3.5 w-3.5 text-brand/70 transition-transform group-hover:translate-x-0.5" />
-                    {p.title}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+    <section className="mt-12">
+      <h2 className="text-[22px] font-bold tracking-[-0.025em]">Get started</h2>
+      <div className="mt-5 grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+        {cards.map((d) => (
+          <Link
+            key={d.slug}
+            href={`${base}/${d.slug}`}
+            className="panel group flex flex-col p-5 transition-colors hover:border-brand/40"
+          >
+            <span className="flex items-center justify-between gap-2 text-[15.5px] font-semibold tracking-[-0.01em]">
+              {d.title}
+              <ArrowRight className="h-3.5 w-3.5 shrink-0 -translate-x-1 text-brand opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />
+            </span>
+            <span className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground">{d.description}</span>
+          </Link>
         ))}
       </div>
-    </div>
+    </section>
   );
 }
 

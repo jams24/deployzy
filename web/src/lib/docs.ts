@@ -1366,7 +1366,7 @@ Each message is a JSON-encoded captured request, streamed in real-time.
   "sdks/javascript": {
     slug: "sdks/javascript",
     title: "JavaScript / TypeScript",
-    description: "Official deployzy for Node.js and TypeScript.",
+    description: "Official Deployzy SDK for Node.js and TypeScript.",
     category: "SDKs",
     content: `## Install
 
