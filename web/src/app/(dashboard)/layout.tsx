@@ -11,6 +11,7 @@ import { AuthGuard } from "@/components/dashboard/auth-guard";
 import { AnnouncementBanner } from "@/components/dashboard/announcement-banner";
 import { NotificationBell } from "@/components/dashboard/notification-bell";
 import { ReportProblem } from "@/components/dashboard/report-problem";
+import { useCanonicalAppHost } from "@/lib/canonical-host";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { CommandMenu, openCommandMenu } from "@/components/dashboard/command-menu";
@@ -163,14 +164,22 @@ const ICONS = { weight: "duotone" as const };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // Dashboard is canonical on app.deployzy.com — move any root-domain landing there.
+  const wrongHost = useCanonicalAppHost();
+
   // The app's calmer type scale (globals.css) applies under html.dz-app, so
   // sheets and menus portalled to <body> get it too.
   useEffect(() => {
     document.documentElement.classList.add("dz-app");
     return () => document.documentElement.classList.remove("dz-app");
   }, []);
+
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+
+  if (wrongHost) {
+    return <div className="flex h-[100dvh] items-center justify-center bg-background text-[13.5px] text-muted-foreground">Redirecting…</div>;
+  }
 
   return (
     <AuthGuard>
