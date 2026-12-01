@@ -22,6 +22,7 @@ import {
   HardDrive, CheckCircle2, AlertCircle,
   Clock, UserCheck, Layers, ChevronUp, ChevronDown, LayoutTemplate,
   Eye, EyeOff, Copy, Ban, Moon, Flag, Sparkles, ChevronsUpDown, CircleDollarSign, Megaphone,
+  Mail, Bell, Info, AlertTriangle,
 } from "lucide-react";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
@@ -532,6 +533,10 @@ export default function AdminPage() {
   const [bcSending, setBcSending] = useState(false);
   const [bcResult, setBcResult] = useState<{ sent: number; failed: number; total: number } | null>(null);
   const [bcError, setBcError] = useState("");
+  const [bcChannel, setBcChannel] = useState<"email" | "bell" | "both">("email");
+  const [bcType, setBcType] = useState<"info" | "success" | "warning" | "error">("info");
+  const [bcLink, setBcLink] = useState("");
+  const [bcNotifySent, setBcNotifySent] = useState<number | null>(null);
 
   // ── VPN panel (TuTBot reseller) config ────────────────────────────────────
   interface VpnCfg { base_url: string; api_key_set: boolean; api_key_preview: string; master_key_set: boolean; master_key_preview: string; shared_server_id: string; free_days: string; free_max_logins: string; }
@@ -1417,18 +1422,38 @@ export default function AdminPage() {
     } catch {}
   }, [headers]);
 
+  // Strip HTML tags so an HTML email body renders as clean text in the bell.
+  const stripHtml = (html: string) =>
+    html.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
   const sendBroadcast = async () => {
-    if (!bcSubject.trim() || !bcBody.trim()) return;
-    setBcSending(true); setBcError(""); setBcResult(null);
+    const wantEmail = bcChannel === "email" || bcChannel === "both";
+    const wantBell = bcChannel === "bell" || bcChannel === "both";
+    if (!bcSubject.trim()) return;
+    if (wantEmail && !bcBody.trim()) return;
+    setBcSending(true); setBcError(""); setBcResult(null); setBcNotifySent(null);
     try {
-      const res = await fetch(`${API}/api/v1/admin/broadcast`, {
-        method: "POST",
-        headers: headers(),
-        body: JSON.stringify({ subject: bcSubject, html_body: bcBody, audience: bcAudience }),
-      });
-      const data = await res.json();
-      if (!res.ok) { setBcError(data.error || "Broadcast failed"); }
-      else { setBcResult(data); setBcSubject(""); setBcBody(""); }
+      if (wantEmail) {
+        const res = await fetch(`${API}/api/v1/admin/broadcast`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ subject: bcSubject, html_body: bcBody, audience: bcAudience }),
+        });
+        const data = await res.json();
+        if (!res.ok) { setBcError(data.error || "Email broadcast failed"); setBcSending(false); return; }
+        setBcResult(data);
+      }
+      if (wantBell) {
+        const res = await fetch(`${API}/api/v1/admin/notify-broadcast`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ type: bcType, title: bcSubject, body: stripHtml(bcBody), link: bcLink.trim(), audience: bcAudience }),
+        });
+        const data = await res.json();
+        if (!res.ok) { setBcError(data.error || "Inbox broadcast failed"); setBcSending(false); return; }
+        setBcNotifySent(typeof data.sent === "number" ? data.sent : 0);
+      }
+      setBcSubject(""); setBcBody(""); setBcLink("");
     } catch { setBcError("Network error"); }
     setBcSending(false);
   };
@@ -3723,9 +3748,54 @@ export default function AdminPage() {
       {tab === "broadcast" && (
         <div className="max-w-2xl space-y-6">
           <div>
-            <h3 className="text-sm font-semibold mb-1">Email Broadcast</h3>
-            <p className="text-xs text-muted-foreground">Send an HTML email to your users via Brevo. Delivered from noreply@deployzy.com.</p>
+            <h3 className="text-sm font-semibold mb-1">Broadcast</h3>
+            <p className="text-xs text-muted-foreground">
+              {bcChannel === "email" && "Send an HTML email to your users via Brevo (from noreply@deployzy.com)."}
+              {bcChannel === "bell" && "Drop a message into every targeted user's in-app notification bell."}
+              {bcChannel === "both" && "Send an email and drop a matching message into the in-app bell."}
+            </p>
           </div>
+
+          {/* Channel */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Channel</label>
+            <div className="flex gap-2">
+              {([
+                { id: "email", label: "Email", Icon: Mail },
+                { id: "bell", label: "In-app bell", Icon: Bell },
+                { id: "both", label: "Both", Icon: Radio },
+              ] as const).map(({ id, label, Icon }) => (
+                <button key={id} onClick={() => setBcChannel(id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                    bcChannel === id
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "border-border text-muted-foreground hover:text-foreground hover:border-foreground/30"
+                  }`}>
+                  <Icon className="h-3.5 w-3.5" /> {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Severity — bell only */}
+          {bcChannel !== "email" && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Severity <span className="normal-case opacity-60">(bell icon + colour)</span></label>
+              <div className="flex flex-wrap gap-2">
+                {([
+                  { id: "info", label: "Info", Icon: Info, cls: "data-[on=true]:border-blue-400 data-[on=true]:bg-blue-500/10 data-[on=true]:text-blue-600 dark:data-[on=true]:text-blue-300" },
+                  { id: "success", label: "Success", Icon: CheckCircle2, cls: "data-[on=true]:border-emerald-400 data-[on=true]:bg-emerald-500/10 data-[on=true]:text-emerald-600 dark:data-[on=true]:text-emerald-300" },
+                  { id: "warning", label: "Warning", Icon: AlertTriangle, cls: "data-[on=true]:border-amber-400 data-[on=true]:bg-amber-500/10 data-[on=true]:text-amber-600 dark:data-[on=true]:text-amber-300" },
+                  { id: "error", label: "Error", Icon: AlertCircle, cls: "data-[on=true]:border-red-400 data-[on=true]:bg-red-500/10 data-[on=true]:text-red-600 dark:data-[on=true]:text-red-300" },
+                ] as const).map(({ id, label, Icon, cls }) => (
+                  <button key={id} data-on={bcType === id} onClick={() => setBcType(id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border border-border text-muted-foreground hover:text-foreground transition-colors ${cls}`}>
+                    <Icon className="h-3.5 w-3.5" /> {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {bcResult && (
             <div className="rounded-lg border border-emerald-500/50 bg-emerald-500/10 px-4 py-3 flex items-center gap-3">
@@ -3737,6 +3807,19 @@ export default function AdminPage() {
                 <p className="text-xs text-muted-foreground">{bcResult.sent} delivered · {bcResult.failed} failed · {bcResult.total} total recipients</p>
               </div>
               <button onClick={() => setBcResult(null)} className="ml-auto text-muted-foreground hover:text-foreground text-xs">Dismiss</button>
+            </div>
+          )}
+
+          {bcNotifySent !== null && (
+            <div className="rounded-lg border border-blue-500/50 bg-blue-500/10 px-4 py-3 flex items-center gap-3">
+              <div className="h-8 w-8 rounded-full bg-blue-500/20 flex items-center justify-center shrink-0">
+                <Bell className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-blue-600 dark:text-blue-400">Delivered to the bell</p>
+                <p className="text-xs text-muted-foreground">{bcNotifySent.toLocaleString()} inbox{bcNotifySent !== 1 ? "es" : ""} received it.</p>
+              </div>
+              <button onClick={() => setBcNotifySent(null)} className="ml-auto text-muted-foreground hover:text-foreground text-xs">Dismiss</button>
             </div>
           )}
 
@@ -3768,7 +3851,7 @@ export default function AdminPage() {
 
           {/* Subject */}
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Subject line</label>
+            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{bcChannel === "bell" ? "Title" : "Subject / Title"}</label>
             <input
               type="text"
               value={bcSubject}
@@ -3781,8 +3864,8 @@ export default function AdminPage() {
           {/* Body */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">HTML body</label>
-              <span className="text-[10px] text-muted-foreground">Full HTML email. Use inline styles for email clients.</span>
+              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{bcChannel === "bell" ? "Message" : "HTML body"}</label>
+              <span className="text-[10px] text-muted-foreground">{bcChannel === "email" ? "Full HTML email. Use inline styles for email clients." : bcChannel === "both" ? "HTML for email; tags are stripped to plain text in the bell." : "Plain text shown in the bell (optional)."}</span>
             </div>
             <textarea
               value={bcBody}
@@ -3794,10 +3877,24 @@ export default function AdminPage() {
             />
           </div>
 
+          {/* Link — bell only */}
+          {bcChannel !== "email" && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Link <span className="normal-case opacity-60">(optional — where the bell notification opens on click)</span></label>
+              <input
+                type="text"
+                value={bcLink}
+                onChange={e => setBcLink(e.target.value)}
+                placeholder="/billing?tab=plans or https://…"
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+              />
+            </div>
+          )}
+
           {/* Send */}
           <div className="flex items-center gap-3">
             <Button
-              disabled={bcSending || !bcSubject.trim() || !bcBody.trim()}
+              disabled={bcSending || !bcSubject.trim() || (bcChannel !== "bell" && !bcBody.trim())}
               onClick={sendBroadcast}
               className="gap-2"
             >
@@ -3806,7 +3903,7 @@ export default function AdminPage() {
                 : <><svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg> Send broadcast</>
               }
             </Button>
-            <p className="text-xs text-muted-foreground">This sends immediately to all selected recipients.</p>
+            <p className="text-xs text-muted-foreground">Sends immediately to {bcAudience === "all" ? "all users" : `${bcAudience}-plan users`}{bcChannel === "both" ? " via email + bell" : bcChannel === "bell" ? " via the in-app bell" : " via email"}.</p>
           </div>
         </div>
       )}

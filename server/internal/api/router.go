@@ -466,6 +466,8 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 				// Email broadcasts (admin only)
 				r.Get("/broadcast/preview", s.handleAdminBroadcastPreview)
 				r.Post("/broadcast", s.handleAdminBroadcast)
+				// In-app bell broadcast (admin only) — reuses /broadcast/preview for counts
+				r.Post("/notify-broadcast", s.handleAdminNotifyBroadcast)
 
 				// Templates admin (admin only)
 				r.Get("/templates", s.handleAdminListTemplates)
