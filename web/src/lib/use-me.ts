@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { API, headers } from "@/components/project/project-shared";
+import { writeAuthFlagCookie } from "@/lib/api";
 
 // One shared fetch of the signed-in user and admin flag for the whole dashboard
 // shell. The sidebar, topbar and command menu all read it, so it must not be
@@ -31,6 +32,9 @@ function set(patch: Partial<Session>) {
 function load() {
   if (started || typeof window === "undefined" || !localStorage.getItem("sm_token")) return;
   started = true;
+  // Backfill the cross-subdomain session flag for sessions that predate it, so
+  // the marketing/docs navbar reflects the signed-in state.
+  writeAuthFlagCookie(true);
   fetch(`${API}/api/v1/users/me`, { headers: headers() })
     .then((r) => (r.ok ? r.json() : null))
     .then((u) => u && set({ me: { id: u.id, name: u.name ?? "", email: u.email ?? "", plan: u.plan ?? "free" } }))

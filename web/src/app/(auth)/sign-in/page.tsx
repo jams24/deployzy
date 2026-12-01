@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, Suspense } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Mail, Lock } from "lucide-react";
 import { AuthShell, GoogleButton, OrDivider, Field, FormError, SubmitButton } from "@/components/auth/auth-shell";
@@ -14,6 +14,16 @@ function SignInForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // Already signed in (e.g. followed "Sign in" from the marketing/docs nav while
+  // a session exists): skip the form and go straight to the dashboard. If the
+  // token is stale, AuthGuard there clears it and sends the user back here.
+  useEffect(() => {
+    if (api.getToken()) {
+      const redirect = searchParams.get("redirect");
+      router.replace(redirect && redirect.startsWith("/") ? redirect : "/overview");
+    }
+  }, [router, searchParams]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

@@ -1,5 +1,22 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
 
+// A non-sensitive "there is a session" flag cookie, scoped to .deployzy.com so
+// the marketing site and docs — separate origins that cannot read app.'s
+// localStorage token — can show the signed-in nav. The real bearer token stays
+// in localStorage (per-origin); this cookie only drives nav display. On dev
+// hosts (no deployzy.com) it falls back to a host-only cookie.
+export function writeAuthFlagCookie(on: boolean) {
+  if (typeof document === "undefined") return;
+  try {
+    const onDeployzy = location.hostname.endsWith("deployzy.com");
+    const domain = onDeployzy ? "; domain=.deployzy.com" : "";
+    const secure = location.protocol === "https:" ? "; secure" : "";
+    document.cookie = on
+      ? `dz_auth=1; path=/${domain}; max-age=31536000; samesite=lax${secure}`
+      : `dz_auth=; path=/${domain}; max-age=0; samesite=lax${secure}`;
+  } catch {}
+}
+
 export interface OnboardingState {
   created_at: string;
   tour_done: boolean;
@@ -38,10 +55,10 @@ class ApiClient {
 
   setToken(token: string | null) {
     this.token = token;
-    if (token) {
-      if (typeof window !== "undefined") localStorage.setItem("sm_token", token);
-    } else {
-      if (typeof window !== "undefined") localStorage.removeItem("sm_token");
+    if (typeof window !== "undefined") {
+      if (token) localStorage.setItem("sm_token", token);
+      else localStorage.removeItem("sm_token");
+      writeAuthFlagCookie(!!token);
     }
   }
 
