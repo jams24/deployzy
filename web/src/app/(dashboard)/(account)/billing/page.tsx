@@ -16,6 +16,7 @@ import { UsageMeters } from "@/components/billing/usage-meters";
 import { CreditsOverview, CreditsOverviewSkeleton } from "@/components/billing/credits-overview";
 import { Invoices, CreditsLedger } from "@/components/billing/billing-activity";
 import { PlansGrid } from "@/components/billing/plans-grid";
+import { refreshSession } from "@/lib/use-me";
 import { CheckoutSheet, type CryptoPending } from "@/components/billing/checkout-sheet";
 import { isPaidPlan, type PaidPlan } from "@/lib/upgrade";
 
@@ -190,6 +191,7 @@ export default function BillingPage() {
             setConfirmedPlan(d.active_subscription.plan || plan);
             setCelebrate(true);
             loadStatus();
+            refreshSession();
             return;
           }
         }
@@ -253,6 +255,7 @@ export default function BillingPage() {
             if (d.active_subscription?.status === "active") {
               if (cancelled) return;
               setConfirmedPlan(d.active_subscription.plan);
+              refreshSession();
               setConfirming(false);
               loadStatus();
               return;
