@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { REGION_PRESETS } from "@/lib/regions";
@@ -9,10 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Pager, FilterChip, fmtBytes, timeAgo } from "@/components/admin/pager";
 import { SuspendDialog, type SuspendRequest } from "@/components/admin/suspend-dialog";
-import { WebsiteAnalytics } from "@/components/website-analytics";
-import { OverviewDashboard } from "@/components/admin/overview-dashboard";
-import { PaymentsDashboard } from "@/components/admin/payments-dashboard";
-import { EmailValidatorDashboard, type EmailAnalytics as EmailAnalyticsData } from "@/components/admin/email-validator-dashboard";
+import type { EmailAnalytics as EmailAnalyticsData } from "@/components/admin/email-validator-dashboard";
 import { AnnouncementAdmin } from "@/components/admin/announcement-admin";
 import {
   Users, Globe, Activity, Search, Trash2, Shield, Crown,
@@ -26,6 +24,20 @@ import {
 } from "lucide-react";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
+
+// Heavy tab components are code-split so the initial /admin bundle stays small —
+// each loads only when its tab is first opened (keeps the console snappy).
+function TabSkeleton() {
+  return (
+    <div className="flex items-center justify-center py-24 text-muted-foreground">
+      <Loader2 className="h-5 w-5 animate-spin" />
+    </div>
+  );
+}
+const OverviewDashboard = dynamic(() => import("@/components/admin/overview-dashboard").then((m) => m.OverviewDashboard), { loading: () => <TabSkeleton />, ssr: false });
+const PaymentsDashboard = dynamic(() => import("@/components/admin/payments-dashboard").then((m) => m.PaymentsDashboard), { loading: () => <TabSkeleton />, ssr: false });
+const EmailValidatorDashboard = dynamic(() => import("@/components/admin/email-validator-dashboard").then((m) => m.EmailValidatorDashboard), { loading: () => <TabSkeleton />, ssr: false });
+const WebsiteAnalytics = dynamic(() => import("@/components/website-analytics").then((m) => m.WebsiteAnalytics), { loading: () => <TabSkeleton />, ssr: false });
 
 type Tab = "overview" | "analytics" | "density" | "website" | "seo" | "plans" | "users" | "projects" | "databases" | "orphans" | "sessions" | "infra" | "backups" | "broadcast" | "announcement" | "vpn" | "ai" | "ai-usage" | "bans" | "abuse" | "email" | "payments";
 
@@ -1510,38 +1522,49 @@ export default function AdminPage() {
 
   return (
     <div>
-      {/* Page Header */}
-      <div className="rise mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      {/* Page header — compact ops-console bar, divider sets it off from the grid */}
+      <div className="rise mb-6 flex flex-col gap-3 border-b border-[var(--dz-hairline)] pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <p className="eyebrow flex items-center gap-1.5">
             <Shield className="h-3.5 w-3.5 text-[var(--dz-green-strong)] dark:text-brand" />
             System
           </p>
-          <h1 className="mt-2 text-[28px] font-semibold leading-[1.1] tracking-[-0.035em] sm:text-[34px]">Admin Console</h1>
-          <p className="mt-2 text-[14.5px] leading-relaxed text-muted-foreground">
+          <div className="mt-1.5 flex items-center gap-2.5">
+            <h1 className="text-[23px] font-semibold leading-none tracking-[-0.03em] sm:text-[27px]">Admin Console</h1>
+            <span className={`hidden items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11.5px] font-medium sm:inline-flex ${autoRefresh ? "border-brand/30 bg-brand/10 text-[var(--dz-green-strong)] dark:text-brand" : "border-[var(--dz-hairline)] text-muted-foreground"}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${autoRefresh ? "bg-brand animate-pulse" : "bg-zinc-400"}`} />
+              {autoRefresh ? "Live" : "Paused"}
+            </span>
+          </div>
+          <p className="mt-1.5 text-[13.5px] text-muted-foreground">
             Platform operations center
             {lastRefresh && (
-              <span className="block text-[12.5px] tabular-nums text-muted-foreground/70 sm:ml-2 sm:inline">
-                <span className="hidden sm:inline">· </span>refreshed {lastRefresh.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}
-              </span>
+              <span className="tabular-nums text-muted-foreground/70"> · refreshed {lastRefresh.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}</span>
             )}
           </p>
         </div>
+        {/* Control cluster — Live+refresh grouped into one segment, then links */}
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            className={`${headerBtn} ${autoRefresh ? "border-brand/30 bg-brand/10 text-[var(--dz-green-strong)] hover:bg-brand/15 dark:border-brand/30 dark:bg-brand/10 dark:text-brand" : ""}`}
-            onClick={() => setAutoRefresh(v => !v)}
-            title={autoRefresh ? "Auto-refresh is on: stats update every 15 seconds. Click to pause." : "Auto-refresh is paused. Click to update stats every 15 seconds."}
-            aria-pressed={autoRefresh}
-          >
-            <Radio className={`h-3.5 w-3.5 ${autoRefresh ? "animate-pulse" : ""}`} />
-            {autoRefresh ? "Live" : "Paused"}
-          </Button>
-          <Button size="sm" variant="outline" className="h-9 w-9 px-0" title="Refresh now" aria-label="Refresh now" onClick={() => { loadStats(); loadSessions(); }}>
-            <RefreshCw className={`h-3.5 w-3.5 ${statsLoading ? "animate-spin" : ""}`} />
-          </Button>
+          <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--dz-hairline)] bg-background/60 p-1 dark:bg-white/[0.03]">
+            <button
+              type="button"
+              onClick={() => setAutoRefresh(v => !v)}
+              aria-pressed={autoRefresh}
+              title={autoRefresh ? "Auto-refresh is on (every 15s). Click to pause." : "Auto-refresh is paused. Click to resume."}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors ${autoRefresh ? "bg-brand/10 text-[var(--dz-green-strong)] dark:text-brand" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              <Radio className={`h-3.5 w-3.5 ${autoRefresh ? "animate-pulse" : ""}`} />
+              {autoRefresh ? "Live" : "Paused"}
+            </button>
+            <button
+              type="button"
+              onClick={() => { loadStats(); loadSessions(); }}
+              title="Refresh now" aria-label="Refresh now"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${statsLoading ? "animate-spin" : ""}`} />
+            </button>
+          </div>
           <Button size="sm" variant="outline" className={headerBtn} nativeButton={false} render={<Link href="/admin/blog" />}>
             <FileText className="h-3.5 w-3.5" />Blog
           </Button>
@@ -1603,7 +1626,7 @@ export default function AdminPage() {
               className="h-9 w-full rounded-xl border border-[var(--dz-hairline)] bg-background/70 pl-8 pr-2 text-[13.5px] outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-foreground/20 dark:bg-white/[0.03]"
             />
           </div>
-          <nav className="max-h-[calc(100vh-7rem)] space-y-4 overflow-y-auto pr-1">
+          <nav className="surface max-h-[calc(100vh-8rem)] space-y-4 overflow-y-auto rounded-2xl p-2.5">
             <AdminNavList tab={tab} onSelect={setTab} query={navSearch} badges={badges} />
           </nav>
 
