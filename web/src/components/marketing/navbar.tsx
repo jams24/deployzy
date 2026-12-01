@@ -12,13 +12,13 @@ import { useSignedIn } from "@/lib/use-signed-in";
 const PRODUCT = [
   { href: "/#features", title: "Features", desc: "Deploys, databases, tunnels and more", icon: Rocket },
   { href: "/templates", title: "Templates", desc: "Deploy popular apps in one click", icon: LayoutTemplate },
-  { href: "/docs", title: "Docs", desc: "Guides, CLI and API reference", icon: BookOpen },
+  { href: process.env.NEXT_PUBLIC_DOCS_URL || "/docs", title: "Docs", desc: "Guides, CLI and API reference", icon: BookOpen },
 ];
 
 const LINKS = [
   { href: "/#pricing", label: "Pricing" },
   { href: "/blog", label: "Blog" },
-  { href: "/docs", label: "Docs" },
+  { href: process.env.NEXT_PUBLIC_DOCS_URL || "/docs", label: "Docs" },
   { href: "https://status.deployzy.com", label: "Status", external: true },
 ];
 

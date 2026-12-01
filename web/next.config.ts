@@ -16,6 +16,26 @@ const nextConfig: NextConfig = {
       { source: "/pricing", destination: "/#pricing", permanent: true },
     ];
   },
+  // docs.deployzy.com hosts the docs with clean URLs (docs.deployzy.com/quickstart).
+  // The whole host maps under the /docs route. Scoped by `has: host`, so it never
+  // affects deployzy.com or app.deployzy.com routing.
+  async rewrites() {
+    const onDocs = { type: "host" as const, value: "docs.deployzy.com" };
+    return {
+      // Runs before the marketing "/" page is served, so the bare docs host
+      // lands on the docs home instead of the landing page.
+      beforeFiles: [
+        { source: "/", has: [onDocs], destination: "/docs" },
+      ],
+      // Runs after static/_next are served (assets untouched). The identity rule
+      // leaves already-/docs paths alone so deep links and refreshes don't
+      // double-prefix; the catch-all maps everything else under /docs.
+      afterFiles: [
+        { source: "/docs/:path*", has: [onDocs], destination: "/docs/:path*" },
+        { source: "/:path*", has: [onDocs], destination: "/docs/:path*" },
+      ],
+    };
+  },
 };
 
 export default nextConfig;

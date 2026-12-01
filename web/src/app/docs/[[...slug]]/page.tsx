@@ -15,6 +15,7 @@ import {
   type DocSearchHit,
 } from "@/lib/docs";
 import { Navbar } from "@/components/marketing/navbar";
+import { useDocsBase } from "@/components/docs/docs-base";
 import {
   Terminal,
   ChevronRight,
@@ -61,6 +62,7 @@ export default function DocsPage({
 }) {
   const { slug } = use(params);
   const pathname = usePathname();
+  const base = useDocsBase();
   const docSlug = slug?.join("/") || "introduction";
   const doc = getDoc(docSlug);
   const adjacent = getAdjacentPages(docSlug);
@@ -136,7 +138,7 @@ export default function DocsPage({
                 {/* Breadcrumb + page actions */}
                 <div className="mb-6 flex items-center justify-between gap-3">
                   <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground lg:flex">
-                    <Link href="/docs" className="shrink-0 transition-colors hover:text-foreground">
+                    <Link href={base || "/"} className="shrink-0 transition-colors hover:text-foreground">
                       Docs
                     </Link>
                     <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-50" />
@@ -153,7 +155,7 @@ export default function DocsPage({
                 <div className="mt-14 grid gap-3 border-t pt-8 sm:grid-cols-2">
                   {adjacent.prev ? (
                     <Link
-                      href={`/docs/${adjacent.prev.slug}`}
+                      href={`${base}/${adjacent.prev.slug}`}
                       className="panel group flex flex-col p-5 transition-colors hover:border-brand/40"
                     >
                       <span className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
@@ -167,7 +169,7 @@ export default function DocsPage({
                   )}
                   {adjacent.next && (
                     <Link
-                      href={`/docs/${adjacent.next.slug}`}
+                      href={`${base}/${adjacent.next.slug}`}
                       className="panel group flex flex-col items-end p-5 text-right transition-colors hover:border-brand/40"
                     >
                       <span className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
@@ -196,7 +198,7 @@ export default function DocsPage({
                 <p className="eyebrow">404</p>
                 <h1 className="mt-3 text-[32px] font-semibold tracking-[-0.03em]">Page not found</h1>
                 <p className="mt-2 text-muted-foreground">This page doesn&apos;t exist yet.</p>
-                <Link href="/docs/introduction" className="pill pill-sm pill-ink mt-6">
+                <Link href={`${base}/introduction`} className="pill pill-sm pill-ink mt-6">
                   Go to Introduction <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
@@ -212,6 +214,8 @@ export default function DocsPage({
 }
 
 function DocsSidebar({ pathname }: { pathname: string }) {
+  const base = useDocsBase();
+  const home = base || "/";
   return (
     <nav aria-label="Documentation" className="px-3 lg:px-4">
       {categories.map((cat) => (
@@ -222,8 +226,8 @@ function DocsSidebar({ pathname }: { pathname: string }) {
           </p>
           <ul className="space-y-px">
             {cat.pages.map((page) => {
-              const href = `/docs/${page.slug}`;
-              const active = pathname === href || (page.slug === "introduction" && pathname === "/docs");
+              const href = `${base}/${page.slug}`;
+              const active = pathname === href || (page.slug === "introduction" && pathname === home);
               return (
                 <li key={page.slug}>
                   <Link
@@ -324,6 +328,7 @@ function DocContent({ doc, showHome }: { doc: DocPage; showHome?: boolean }) {
 // with its first page as the primary jump-in link, so a newcomer sees the whole
 // map at a glance instead of only the intro prose.
 function DocsHome() {
+  const base = useDocsBase();
   return (
     <div className="mt-10">
       <div className="grid gap-3.5 sm:grid-cols-2">
@@ -339,7 +344,7 @@ function DocsHome() {
               {cat.pages.slice(0, 4).map((p) => (
                 <li key={p.slug}>
                   <Link
-                    href={`/docs/${p.slug}`}
+                    href={`${base}/${p.slug}`}
                     className="flex items-center gap-1.5 text-[14px] text-muted-foreground transition-colors hover:text-foreground"
                   >
                     <ArrowRight className="h-3.5 w-3.5 text-brand/70 transition-transform group-hover:translate-x-0.5" />
@@ -359,6 +364,7 @@ function DocsHome() {
 // keyboard navigation and a snippet per hit. Portalled to <body>.
 function DocsSearch({ onClose }: { onClose: () => void }) {
   const router = useRouter();
+  const base = useDocsBase();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -368,9 +374,9 @@ function DocsSearch({ onClose }: { onClose: () => void }) {
   useEffect(() => { setActive(0); }, [q]);
 
   const go = useCallback((slug: string) => {
-    router.push(`/docs/${slug}`);
+    router.push(`${base}/${slug}`);
     onClose();
-  }, [router, onClose]);
+  }, [router, onClose, base]);
 
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") { onClose(); return; }
@@ -456,6 +462,7 @@ function DocsSearch({ onClose }: { onClose: () => void }) {
 // Brimble-style page actions: copy the page as Markdown (for LLMs), or open it
 // in ChatGPT / Claude pre-loaded to answer questions about it.
 function PageActions({ slug }: { slug: string }) {
+  const base = useDocsBase();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -499,7 +506,7 @@ function PageActions({ slug }: { slug: string }) {
             <Copy className="h-4 w-4 shrink-0 text-muted-foreground" />
             <span><span className="block text-[13px] font-medium">Copy page</span><span className="block text-[11.5px] text-muted-foreground">Markdown for LLMs</span></span>
           </button>
-          <a href={`/docs/${slug}`} target="_blank" rel="noopener" className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 transition-colors hover:bg-muted">
+          <a href={`${base}/${slug}`} target="_blank" rel="noopener" className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 transition-colors hover:bg-muted">
             <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
             <span><span className="block text-[13px] font-medium">Open in new tab</span><span className="block text-[11.5px] text-muted-foreground">This page on its own</span></span>
           </a>

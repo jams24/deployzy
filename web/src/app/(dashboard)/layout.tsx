@@ -134,7 +134,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
         <button type="button" onClick={openCommandMenu} aria-label="Search" className={`${iconBtn} md:hidden`}>
           <MagnifyingGlassIcon className="h-[18px] w-[18px]" />
         </button>
-        <a href="/docs" target="_blank" rel="noopener" className={`${iconBtn} hidden w-auto gap-1.5 px-2.5 text-[13.5px] lg:flex`}>
+        <a href={process.env.NEXT_PUBLIC_DOCS_URL || "/docs"} target="_blank" rel="noopener" className={`${iconBtn} hidden w-auto gap-1.5 px-2.5 text-[13.5px] lg:flex`}>
           <BookOpenTextIcon className="h-4 w-4" />
           Docs
         </a>
