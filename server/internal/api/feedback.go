@@ -155,7 +155,12 @@ func (s *Server) handleAdminListFeedback(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	open, _ := s.db.CountOpenFeedback(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{"feedback": items, "open": open})
+	docs, err := s.db.DocsVoteSummaries(r.Context())
+	if err != nil {
+		s.log.Error().Err(err).Msg("docs vote summaries")
+		docs = []db.DocsVoteSummary{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"feedback": items, "open": open, "docs_votes": docs})
 }
 
 type setFeedbackStatusRequest struct {

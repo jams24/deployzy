@@ -176,21 +176,34 @@ export function getDocMarkdown(slug: string): string {
 const docs: Record<string, DocPage> = {
   introduction: {
     slug: "introduction",
-    title: "Introduction",
-    description: "Deployzy deploys your apps, runs managed databases, and exposes your local servers to the internet.",
+    title: "Deployzy Documentation",
+    description: "Deploy apps from GitHub, run managed databases, and give your localhost a public URL — from one platform and one CLI.",
     category: "Getting Started",
-    content: `Deployzy creates secure, encrypted tunnels from the public internet to your local machine. Think of it as ngrok and Railway in one — with a generous free tier and an open-source CLI.
+    content: `Deployzy is a platform for shipping software without managing servers. Connect a repository or run one command, and Deployzy builds it, runs it, and puts it on a public URL with TLS. The same CLI turns any port on your machine into a public tunnel.
 
-> [!TIP]
-> New here? The [Quickstart](/docs/quickstart) gets you a live tunnel in under 60 seconds.
+This site is for developers using Deployzy. If you're new, start with the [Quickstart](/docs/quickstart).
 
-## What can you do with Deployzy?
+## Get started
 
-- **Share local work** — Show a client your local site without deploying
-- **Test webhooks** — Receive Stripe, GitHub, or Slack webhooks on localhost
-- **Expose APIs** — Let teammates or CI hit your local API server
-- **Debug mobile apps** — Point your phone at a public URL that tunnels to your machine
-- **Demo anything** — Share a link to your localhost, instantly
+:::cards 3
+- [Quickstart](/docs/quickstart) A live public URL for your localhost in under 60 seconds.
+- [Install the CLI](/docs/installation) npm, Homebrew, or a one-line install script.
+- [Deploy from the CLI](/docs/cli/deploy) Ship a project to production with one command.
+- [Test webhooks](/docs/guides/webhooks) Receive Stripe, GitHub, or Slack webhooks on localhost.
+- [Custom domains](/docs/guides/custom-domains) Point your own domain at an app or tunnel, with automatic TLS.
+- [Bring your own server](/docs/guides/byoc) Run projects on a VPS you already own.
+:::
+
+## Explore
+
+:::cards 2
+- terminal [CLI](/docs/cli/http) HTTP, TCP, and TLS tunnels, deploys, login, and config.
+- code [API reference](/docs/api/overview) Tunnels, domains, projects, databases, and keys over REST.
+- package [SDKs](/docs/sdks/javascript) Official clients for JavaScript/TypeScript and Python.
+- sparkles [AI Builder & Agent](/docs/api/ai-builder) Describe an app and get it built and deployed.
+- database [Databases](/docs/api/databases) Managed Postgres, Redis, MongoDB, and MySQL.
+- search [Request inspection](/docs/api/inspection) Watch and replay every request that hits a tunnel.
+:::
 
 ## How it works
 
@@ -199,9 +212,9 @@ Internet → Deployzy Server → Encrypted Tunnel (smux/TLS) → CLI → Your Lo
 \`\`\`
 
 1. You run \`deployzy http 3000\` on your machine
-2. The CLI establishes an encrypted connection to the Deployzy server
+2. The CLI opens an encrypted connection to the Deployzy server
 3. The server assigns a public URL like \`https://abc123.deployzy.com\`
-4. Anyone visiting that URL gets routed through the tunnel to your local port 3000
+4. Anyone visiting that URL is routed through the tunnel to your local port 3000
 
 ## Tunnel types
 
@@ -211,15 +224,20 @@ Internet → Deployzy Server → Encrypted Tunnel (smux/TLS) → CLI → Your Lo
 | **TCP** | \`deployzy tcp 5432\` | Databases, game servers, SSH |
 | **TLS** | \`deployzy tls 443\` | TLS passthrough (no termination) |
 
-## Key features
+## Where things live
 
-- **Request inspection** — View every HTTP request in real-time at \`localhost:4040\`
-- **Replay** — Re-send any captured request with one click
-- **Custom domains** — Bring your own domain with automatic TLS
-- **Google OAuth** — Log in with your Google account
-- **SDKs** — JavaScript/TypeScript and Python
-- **Bring your own server** — Run projects on your own VPS ([BYOC](/docs/guides/byoc))
-- **Open-source CLI & SDKs** — MIT licensed, on [GitHub](https://github.com/jams24/deployzy-cli)`,
+| Surface | URL |
+|---------|-----|
+| Dashboard | \`https://app.deployzy.com\` |
+| API | \`https://api.deployzy.com/api/v1\` |
+| Status | \`https://status.deployzy.com\` |
+| Your deployed apps | \`https://<name>.deployzy.app\` |
+| Your tunnels | \`https://<subdomain>.deployzy.com\` |
+| CLI & SDK source | \`https://github.com/jams24/deployzy-cli\` |
+
+## Help
+
+If something in these docs is wrong, out of date, or missing, email [support@deployzy.com](mailto:support@deployzy.com) or ask on [Telegram](https://t.me/deployzy).`,
   },
 
   quickstart: {

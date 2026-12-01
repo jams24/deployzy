@@ -125,6 +125,10 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 		r.With(rateLimitMiddleware(newIPRateLimiter(120, time.Minute))).
 			Post("/analytics/collect", s.handleCollectSelfAnalytics)
 
+		// Docs "Was this page helpful?" votes (public, anonymous, IP-rate-limited).
+		r.With(rateLimitMiddleware(newIPRateLimiter(20, time.Minute))).
+			Post("/docs/feedback", s.handleDocsFeedback)
+
 		// Google OAuth
 		r.Get("/auth/google", s.handleGoogleLogin)
 		r.Get("/auth/google/callback", s.handleGoogleCallback)

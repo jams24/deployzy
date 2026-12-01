@@ -828,3 +828,39 @@ html:not(.dark) .gradient-border { --gb-bg: #ffffff; }
 .dark .group:hover .dz-ico-hover path[opacity="0.2"] { opacity: 0.45; }
 /* Tinted duotone: both layers take the text colour, soft layer a little stronger. */
 .dz-ico-tint path[opacity="0.2"] { opacity: 0.32; }
+
+/* ── Docs (Brimble/Mintlify-style) ─────────────────────────────────────────
+   The docs read in Inter (loaded in app/docs/layout.tsx as --font-docs); the
+   rest of the site keeps Geist. Code tokens follow VS Code Dark+ in dark mode
+   and GitHub Light in light mode. */
+.docs-root {
+  font-family: var(--font-docs), var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.docs-root code, .docs-root pre, .docs-root kbd {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.docs-code { color: #1f2328; }
+.docs-code .tk-cmd { color: #953800; }
+.docs-code .tk-fn { color: #8250df; }
+.docs-code .tk-str { color: #0a3069; }
+.docs-code .tk-flag, .docs-code .tk-num, .docs-code .tk-const { color: #0550ae; }
+.docs-code .tk-kw { color: #cf222e; }
+.docs-code .tk-c { color: #6e7781; font-style: italic; }
+.docs-code .tk-prop { color: #0550ae; }
+.docs-code .tk-var { color: #953800; }
+.docs-code .tk-type { color: #953800; }
+.docs-code .tk-dim { color: #6e7781; }
+.dark .docs-code { color: #d4d4d4; }
+.dark .docs-code .tk-cmd, .dark .docs-code .tk-fn { color: #dcdcaa; }
+.dark .docs-code .tk-str { color: #ce9178; }
+.dark .docs-code .tk-flag, .dark .docs-code .tk-const { color: #569cd6; }
+.dark .docs-code .tk-num { color: #b5cea8; }
+.dark .docs-code .tk-kw { color: #c586c0; }
+.dark .docs-code .tk-c { color: #6a9955; }
+.dark .docs-code .tk-prop, .dark .docs-code .tk-var { color: #9cdcfe; }
+.dark .docs-code .tk-type { color: #4ec9b0; }
+.dark .docs-code .tk-dim { color: #808080; }
+.docs-scroll { scrollbar-width: thin; }
+.docs-noscroll { scrollbar-width: none; }
+.docs-noscroll::-webkit-scrollbar { display: none; }

@@ -224,6 +224,8 @@ interface ProjectFacets {
 }
 interface IPBan { ip: string; reason: string; created_by: string; created_at: string; }
 interface FeedbackAttachment { name: string; type: string; data: string; }
+interface DocsVote { slug: string; yes: number; no: number; last_vote: string; }
+
 interface FeedbackItem {
   id: number; email: string; name: string; message: string;
   page_url: string; user_agent: string;
@@ -503,6 +505,7 @@ export default function AdminPage() {
   const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [feedbackFilter, setFeedbackFilter] = useState<"open" | "resolved" | "all">("open");
   const [feedbackBusy, setFeedbackBusy] = useState<number | null>(null);
+  const [docsVotes, setDocsVotes] = useState<DocsVote[]>([]);
   // Pending suspension awaiting the dialog's reason + notify choice.
   const [suspendAsk, setSuspendAsk] = useState<{ req: SuspendRequest; run: (reason: string, notify: boolean) => Promise<void> } | null>(null);
   const [redeploying, setRedeploying] = useState(false);
@@ -865,7 +868,11 @@ export default function AdminPage() {
     setFeedbackLoading(true);
     try {
       const res = await fetch(`${API}/api/v1/admin/feedback?status=all`, { headers: headers() });
-      if (res.ok) { const d = await res.json(); setFeedback(Array.isArray(d.feedback) ? d.feedback : []); }
+      if (res.ok) {
+        const d = await res.json();
+        setFeedback(Array.isArray(d.feedback) ? d.feedback : []);
+        setDocsVotes(Array.isArray(d.docs_votes) ? d.docs_votes : []);
+      }
     } catch {}
     setFeedbackLoading(false);
   }, []);
@@ -2473,6 +2480,30 @@ export default function AdminPage() {
             ))}
           </div>
 
+          {docsVotes.length > 0 && (
+            <div className="rounded-xl border border-border/60">
+              <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-2.5">
+                <span className="text-sm font-medium">Docs: “Was this page helpful?”</span>
+                <span className="text-[11px] text-muted-foreground">least helpful first · notes arrive as reports below</span>
+              </div>
+              <div className="divide-y divide-border/60">
+                {docsVotes.slice(0, 12).map((v) => {
+                  const total = v.yes + v.no;
+                  const pct = total ? Math.round((v.yes / total) * 100) : 0;
+                  return (
+                    <a key={v.slug} href={`https://docs.deployzy.com/${v.slug}`} target="_blank" rel="noopener"
+                      className="flex items-center gap-3 px-4 py-2 text-sm hover:bg-muted/40">
+                      <span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">/{v.slug}</span>
+                      <span className="tabular-nums text-emerald-600 dark:text-emerald-400">{v.yes} yes</span>
+                      <span className="tabular-nums text-red-600 dark:text-red-400">{v.no} no</span>
+                      <span className="w-12 text-right tabular-nums text-muted-foreground">{pct}%</span>
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {feedbackLoading && feedback.length === 0 ? (
             <div className="flex items-center justify-center py-16 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /></div>
           ) : shown.length === 0 ? (
@@ -2485,7 +2516,7 @@ export default function AdminPage() {
                 <div key={fb.id} className="rounded-xl border border-border/60 p-4 space-y-3">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Badge variant="outline" className={`text-[10px] capitalize ${statusColor[fb.status] || statusColor.open}`}>{fb.status}</Badge>
-                    <span className="text-sm font-medium truncate max-w-[18rem]">{fb.email || "anonymous"}</span>
+                    <span className="text-sm font-medium truncate max-w-[18rem]">{fb.email || fb.name || "anonymous"}</span>
                     <span className="text-[11px] text-muted-foreground ml-auto">{new Date(fb.created_at).toLocaleString()}</span>
                   </div>
                   <p className="text-sm whitespace-pre-wrap break-words">{fb.message}</p>
