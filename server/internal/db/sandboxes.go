@@ -26,6 +26,7 @@ type Sandbox struct {
 	ExpiresAt         *time.Time        `json:"expires_at"`
 	PreviewToken      string            `json:"-"`
 	DeployedProjectID string            `json:"deployed_project_id"`
+	Trial             bool              `json:"trial"`
 	PreviewURL        string            `json:"preview_url,omitempty"` // template with {port}; filled by the API
 	Env               map[string]string `json:"-"`                     // create-time only (AI provider keys); never stored
 	AIUsage           *SandboxAIUsage   `json:"ai_usage,omitempty"`    // gateway usage, filled by the API
@@ -35,13 +36,13 @@ type Sandbox struct {
 
 const sandboxCols = `id, user_id, name, image, status, container_id, worker_server_id,
 	memory_mb, cpu_limit, persist, COALESCE(error, ''), last_active_at, expires_at, created_at, updated_at,
-	COALESCE(preview_token, ''), COALESCE(deployed_project_id::text, '')`
+	COALESCE(preview_token, ''), COALESCE(deployed_project_id::text, ''), COALESCE(trial, false)`
 
 func scanSandbox(row pgx.Row) (*Sandbox, error) {
 	var s Sandbox
 	err := row.Scan(&s.ID, &s.UserID, &s.Name, &s.Image, &s.Status, &s.ContainerID, &s.WorkerServerID,
 		&s.MemoryMB, &s.CPULimit, &s.Persist, &s.Error, &s.LastActiveAt, &s.ExpiresAt, &s.CreatedAt, &s.UpdatedAt,
-		&s.PreviewToken, &s.DeployedProjectID)
+		&s.PreviewToken, &s.DeployedProjectID, &s.Trial)
 	if err != nil {
 		return nil, err
 	}
@@ -94,6 +95,13 @@ func (d *DB) GetSandbox(ctx context.Context, id string) (*Sandbox, error) {
 func (d *DB) UpdateSandboxStatus(ctx context.Context, id, status, errMsg string) error {
 	_, err := d.Pool.Exec(ctx,
 		`UPDATE sandboxes SET status = $2, error = $3, updated_at = now() WHERE id = $1`, id, status, errMsg)
+	if err == nil && status != "running" && status != "provisioning" {
+		// Close any open free-trial session so only real run time counts.
+		if _, e := d.Pool.Exec(ctx,
+			`UPDATE sandbox_trial_sessions SET ended_at = now() WHERE sandbox_id = $1 AND ended_at IS NULL`, id); e != nil {
+			d.log.Warn().Err(e).Str("sandbox", id).Msg("close trial session failed")
+		}
+	}
 	return err
 }
 
@@ -245,6 +253,7 @@ func (d *DB) ListPlanRevokedSandboxes(ctx context.Context) ([]*Sandbox, error) {
 			  LEFT JOIN plan_limits pl ON pl.plan = COALESCE(u.plan, 'free')
 			 WHERE s.status IN ('running', 'provisioning')
 			   AND COALESCE(u.is_admin, false) = false
+			   AND NOT COALESCE(s.trial, false) -- trials are metered separately
 		)
 		SELECT `+sandboxCols+` FROM sandboxes
 		 WHERE id IN (SELECT id FROM ranked WHERE NOT allowed OR (cap >= 0 AND rn > cap))

@@ -23,7 +23,7 @@ type SandboxReaper struct {
 const (
 	sandboxIdleAfter   = 45 * time.Minute // stop a running box after this with no shell activity
 	sandboxDeleteAfter = 48 * time.Hour   // delete a stopped box untouched this long
-	sandboxReapEvery   = 5 * time.Minute
+	sandboxReapEvery   = 1 * time.Minute  // also enforces free-trial stop times
 )
 
 func NewSandboxReaper(database *db.DB, engine *Engine, log zerolog.Logger) *SandboxReaper {
@@ -76,7 +76,11 @@ func (s *SandboxReaper) sweep(ctx context.Context) {
 		if err := s.engine.StopSandbox(ctx, sb); err != nil {
 			s.log.Warn().Err(err).Str("sandbox", sb.ID).Msg("stop idle sandbox failed")
 		}
-		if err := s.db.UpdateSandboxStatus(ctx, sb.ID, "stopped", ""); err != nil {
+		msg := ""
+		if sb.Trial && sb.ExpiresAt != nil && sb.ExpiresAt.Before(time.Now()) {
+			msg = "Stopped: today's free trial minutes are used up. They reset at midnight UTC — or upgrade for unlimited sandboxes."
+		}
+		if err := s.db.UpdateSandboxStatus(ctx, sb.ID, "stopped", msg); err != nil {
 			s.log.Warn().Err(err).Str("sandbox", sb.ID).Msg("mark sandbox stopped failed")
 		} else {
 			s.log.Info().Str("sandbox", sb.ID).Str("user", sb.UserID).Msg("reaped idle/expired sandbox")

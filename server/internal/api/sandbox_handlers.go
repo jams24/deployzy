@@ -37,7 +37,13 @@ func (s *Server) handleListSandboxes(w http.ResponseWriter, r *http.Request) {
 			sb.AIUsage = &us
 		}
 	}
+	var trial *sandboxTrialInfo // only for plans without sandboxes
+	if !billing.IsFeatureAllowed(r.Context(), s.db, u, "sandboxes") {
+		t := s.sandboxTrial(r.Context(), u)
+		trial = &t
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"trial":     trial,
 		"sandboxes": list,
 		"images":    deploy.SandboxImages,
 	})
@@ -84,14 +90,28 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		name = name[:60]
 	}
 
-	// Plan gate: sandboxes are a paid feature (free plan sees an upsell).
+	// Plan gate: sandboxes are a paid feature. Free plans get a metered trial.
+	var trial *sandboxTrialInfo
 	if !billing.IsFeatureAllowed(r.Context(), s.db, u, "sandboxes") {
-		writeError(w, http.StatusPaymentRequired,
-			"Sandboxes aren't on your plan — upgrade to spin up isolated environments.")
-		return
-	}
-	// Per-plan count cap.
-	if err := billing.EnsureCanCreate(r.Context(), s.db, u, billing.DimSandbox); err != nil {
+		t := s.sandboxTrial(r.Context(), u)
+		if !t.Enabled {
+			writeError(w, http.StatusPaymentRequired,
+				"Sandboxes aren't on your plan — upgrade to spin up isolated environments.")
+			return
+		}
+		if !t.Eligible {
+			writeError(w, http.StatusPaymentRequired, t.Reason)
+			return
+		}
+		if n, err := s.db.CountLiveTrialSandboxes(r.Context(), u.ID); err != nil || n > 0 {
+			writeError(w, http.StatusPaymentRequired,
+				"The free trial includes one sandbox at a time — delete your current one first, or upgrade for more.")
+			return
+		}
+		trial = &t
+		req.Persist = false // trials never keep a volume
+	} else if err := billing.EnsureCanCreate(r.Context(), s.db, u, billing.DimSandbox); err != nil {
+		// Per-plan count cap.
 		writeError(w, http.StatusPaymentRequired, err.Error())
 		return
 	}
@@ -101,6 +121,9 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 
 	expires := time.Now().Add(deploy.DefaultSandboxLifetime)
+	if trial != nil {
+		expires = time.Now().Add(time.Duration(trial.RemainingSeconds) * time.Second)
+	}
 	mem := sandboxDefaultMemMB
 	if m := deploy.ImageMinMemory(image); m > mem {
 		mem = m
@@ -110,6 +133,14 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		s.log.Error().Err(err).Msg("create sandbox row failed")
 		writeError(w, http.StatusInternalServerError, "failed to create sandbox")
 		return
+	}
+	if trial != nil {
+		if err := s.db.MarkSandboxTrial(r.Context(), sb.ID, expires); err != nil {
+			_ = s.db.DeleteSandbox(r.Context(), sb.ID)
+			writeError(w, http.StatusInternalServerError, "failed to create sandbox")
+			return
+		}
+		sb.Trial, sb.Persist = true, false
 	}
 
 	// Provision in the background — the image pull can take a while.
@@ -134,6 +165,11 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		}
 		if serr := s.db.SetSandboxContainer(context.Background(), id, cid); serr != nil {
 			s.log.Warn().Err(serr).Str("sandbox", id).Msg("record sandbox container failed")
+		}
+		if fresh.Trial && fresh.ExpiresAt != nil {
+			if terr := s.db.StartTrialSession(context.Background(), fresh.UserID, id, *fresh.ExpiresAt); terr != nil {
+				s.log.Warn().Err(terr).Str("sandbox", id).Msg("start trial session failed")
+			}
 		}
 	}(sb.ID)
 
@@ -196,12 +232,31 @@ func (s *Server) handleStartSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Restarting is gated like creating: a plan without sandboxes can't bring a
-	// stopped one back. (Running over the cap is caught by the reaper.)
+	// stopped one back — except a trial sandbox with trial minutes left today.
+	// (Running over the cap is caught by the reaper.)
+	var trialEnds *time.Time
 	if u := auth.GetUser(r); u.ID == sb.UserID {
 		if !billing.IsFeatureAllowed(r.Context(), s.db, u, "sandboxes") {
-			writeError(w, http.StatusPaymentRequired,
-				"Sandboxes aren't on your plan — upgrade to start this sandbox again.")
-			return
+			if !sb.Trial {
+				writeError(w, http.StatusPaymentRequired,
+					"Sandboxes aren't on your plan — upgrade to start this sandbox again.")
+				return
+			}
+			t := s.sandboxTrial(r.Context(), u)
+			if !t.Enabled || !t.Eligible {
+				msg := t.Reason
+				if msg == "" {
+					msg = "The free sandbox trial is off right now — upgrade to keep using sandboxes."
+				}
+				writeError(w, http.StatusPaymentRequired, msg)
+				return
+			}
+			end := time.Now().Add(time.Duration(t.RemainingSeconds) * time.Second)
+			trialEnds = &end
+		} else if sb.Trial {
+			// Upgraded since: it's a normal sandbox now.
+			end := time.Now().Add(deploy.DefaultSandboxLifetime)
+			_ = s.db.SetSandboxExpiry(r.Context(), sb.ID, end)
 		}
 	}
 	if s.deployer == nil {
@@ -215,6 +270,12 @@ func (s *Server) handleStartSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	// Starting resets the idle clock and extends the hard lifetime.
 	_ = s.db.SetSandboxContainer(r.Context(), sb.ID, derefStr(sb.ContainerID))
+	if trialEnds != nil {
+		_ = s.db.SetSandboxExpiry(r.Context(), sb.ID, *trialEnds)
+		if err := s.db.StartTrialSession(r.Context(), sb.UserID, sb.ID, *trialEnds); err != nil {
+			s.log.Warn().Err(err).Str("sandbox", sb.ID).Msg("start trial session failed")
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "running"})
 }
 

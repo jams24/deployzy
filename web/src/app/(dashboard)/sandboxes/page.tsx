@@ -24,9 +24,14 @@ interface Sandbox {
   created_at: string;
   preview_url?: string; // https://sbx-<token>-{port}.deployzy.app
   ai_usage?: { requests: number; input_tokens: number; output_tokens: number };
+  trial?: boolean;
   deployed_project_id?: string;
 }
 interface SandboxImage { id: string; label: string; image: string; description?: string; agent_keys?: boolean }
+interface TrialInfo {
+  enabled: boolean; eligible: boolean; reason?: string;
+  minutes_per_day: number; used_seconds: number; remaining_seconds: number;
+}
 interface MyLimits {
   plan: string; is_admin: boolean;
   limits: { allow_sandboxes: boolean; max_sandboxes: number };
@@ -53,6 +58,7 @@ function expiresIn(iso: string | null): string {
 export default function SandboxesPage() {
   const [sandboxes, setSandboxes] = useState<Sandbox[]>([]);
   const [images, setImages] = useState<SandboxImage[]>([]);
+  const [trial, setTrial] = useState<TrialInfo | null>(null);
   const [limits, setLimits] = useState<MyLimits | null>(null);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -82,6 +88,7 @@ export default function SandboxesPage() {
         const d = await sRes.json();
         setSandboxes(d.sandboxes || []);
         if (d.images) setImages(d.images);
+        setTrial(d.trial || null);
       }
       if (lRes.ok) setLimits(await lRes.json());
     } catch { /* ignore */ }
@@ -140,8 +147,14 @@ export default function SandboxesPage() {
   }
 
   const gated = limits && !limits.limits.allow_sandboxes && !limits.is_admin;
-  const atCap = limits && !limits.is_admin && limits.limits.max_sandboxes > 0
-    && sandboxes.filter((s) => s.status !== "deleting").length >= limits.limits.max_sandboxes;
+  // Plans without sandboxes get a metered free trial (one sandbox, N min/day).
+  const onTrial = !!gated && !!trial?.enabled;
+  const liveTrial = sandboxes.some((s) => s.trial && s.status !== "deleting");
+  const atCap = onTrial
+    ? liveTrial || !trial?.eligible
+    : limits && !limits.is_admin && limits.limits.max_sandboxes > 0
+      && sandboxes.filter((s) => s.status !== "deleting").length >= limits.limits.max_sandboxes;
+  const trialLeftMin = trial ? Math.floor(trial.remaining_seconds / 60) : 0;
   const imgLabel = (id: string) => images.find((i) => i.id === id)?.label || id;
 
   return (
@@ -156,9 +169,10 @@ export default function SandboxesPage() {
               className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--dz-hairline)] text-muted-foreground transition-colors hover:text-foreground">
               <ArrowsClockwiseIcon className="h-4 w-4" />
             </button>
-            {!gated && (
+            {(!gated || onTrial) && (
               <button type="button" disabled={!!atCap} onClick={() => { setCreateErr(""); setShowCreate(true); }}
-                className="pill pill-ink pill-xs disabled:opacity-40" title={atCap ? "You've reached your plan's sandbox limit" : ""}>
+                className="pill pill-ink pill-xs disabled:opacity-40"
+                title={atCap ? (onTrial ? (liveTrial ? "The free trial includes one sandbox at a time" : trial?.reason || "") : "You've reached your plan's sandbox limit") : ""}>
                 <PlusIcon weight="bold" className="h-3.5 w-3.5" /> New sandbox
               </button>
             )}
@@ -168,6 +182,20 @@ export default function SandboxesPage() {
 
       {loading ? (
         <div className="flex justify-center py-20 text-muted-foreground"><CircleNotchIcon className="h-6 w-6 animate-spin" /></div>
+      ) : onTrial && sandboxes.length === 0 ? (
+        <EmptyState
+          icon={CubeIcon}
+          title="Try sandboxes free"
+          description={`${trial!.minutes_per_day} free minutes a day on your plan: one isolated sandbox with a shell, AI coding agents and one-click deploy. Upgrade for persistent storage, live previews and no time limit.`}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <button disabled={!trial!.eligible} onClick={() => { setCreateErr(""); setShowCreate(true); }} className="pill pill-ink pill-xs disabled:opacity-40">
+                <PlusIcon weight="bold" className="h-3.5 w-3.5" /> Start free sandbox
+              </button>
+              <Link href="/billing" className="pill pill-xs"><SparkleIcon weight="fill" className="h-3.5 w-3.5" /> Upgrade</Link>
+            </div>
+          }
+        />
       ) : gated && sandboxes.length === 0 ? (
         <EmptyState
           icon={LockKeyIcon}
@@ -184,7 +212,23 @@ export default function SandboxesPage() {
         />
       ) : (
         <>
-        {gated && (
+        {onTrial && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-[14px] border border-[var(--dz-hairline)] bg-card px-4 py-3 text-[13px]">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">
+                Free trial · <span className="tabular-nums">{trialLeftMin}</span> of {trial!.minutes_per_day} min left today
+              </p>
+              <div className="mt-1.5 h-[3px] w-full max-w-xs overflow-hidden rounded-full bg-foreground/[0.07]">
+                <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (trial!.remaining_seconds / (trial!.minutes_per_day * 60)) * 100)}%` }} />
+              </div>
+              <p className="mt-1.5 text-[12px] text-muted-foreground">
+                {trial!.reason || "One sandbox, no persistent storage or preview links. Resets at midnight UTC."}
+              </p>
+            </div>
+            <Link href="/billing" className="pill pill-ink pill-xs"><SparkleIcon weight="fill" className="h-3.5 w-3.5" /> Upgrade</Link>
+          </div>
+        )}
+        {gated && !onTrial && (
           <div className="mb-4 flex flex-wrap items-center gap-3 rounded-[14px] border border-amber-500/25 bg-amber-500/[0.07] px-4 py-3 text-[13px]">
             <LockKeyIcon className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <span className="flex-1 text-foreground/85">
@@ -208,6 +252,7 @@ export default function SandboxesPage() {
                     <span>·</span>
                     <span>{s.memory_mb}MB · {s.cpu_limit} vCPU</span>
                     {s.persist && <><span>·</span><span>persistent</span></>}
+                    {s.trial && <><span>·</span><span>free trial</span></>}
                   </div>
                   <div className="mt-0.5 text-[11.5px] text-muted-foreground/70">
                     created {relTime(s.created_at)}
@@ -227,7 +272,7 @@ export default function SandboxesPage() {
                 </p>
               )}
               <div className="flex items-center gap-2">
-                {gated && (s.status === "running" || s.status === "stopped") ? (
+                {gated && !(onTrial && s.trial) && (s.status === "running" || s.status === "stopped") ? (
                   <Link href="/billing" className="pill pill-xs">
                     <SparkleIcon weight="fill" className="h-3.5 w-3.5" /> Upgrade to use
                   </Link>
@@ -296,10 +341,16 @@ export default function SandboxesPage() {
               ))}
             </div>
             {images.find((i) => i.id === image)?.agent_keys && <AgentKeys />}
+            {onTrial ? (
+              <p className="mb-4 rounded-[10px] bg-foreground/[0.04] px-3 py-2 text-[12px] leading-snug text-muted-foreground dark:bg-white/[0.05]">
+                Free trial: stops when today&rsquo;s {trial!.minutes_per_day} minutes run out ({trialLeftMin} left) and doesn&rsquo;t keep files between runs. Deploy what you build before it stops.
+              </p>
+            ) : (
             <label className="mb-4 flex cursor-pointer items-center gap-2 text-[13px]">
               <input type="checkbox" checked={persist} onChange={(e) => setPersist(e.target.checked)} className="accent-[var(--dz-green-strong)]" />
               Keep a persistent <code className="rounded bg-foreground/[0.06] px-1">/workspace</code> volume <span className="text-muted-foreground">(survives stop/start)</span>
             </label>
+            )}
             {createErr && <div className="mb-3 rounded-[10px] bg-rose-500/10 px-3 py-2 text-[12.5px] text-rose-500">{createErr}</div>}
             <button onClick={create} disabled={creating} className="pill pill-ink w-full justify-center disabled:opacity-50">
               {creating ? <><CircleNotchIcon className="h-4 w-4 animate-spin" /> Creating…</> : <><PlusIcon weight="bold" className="h-4 w-4" /> Create sandbox</>}

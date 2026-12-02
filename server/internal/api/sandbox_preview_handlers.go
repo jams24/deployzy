@@ -23,8 +23,8 @@ import (
 // withPreview fills the sandbox's preview URL template, minting its random
 // preview token on first use.
 func (s *Server) withPreview(ctx context.Context, sb *db.Sandbox) {
-	if sb == nil || s.deployer == nil {
-		return
+	if sb == nil || s.deployer == nil || sb.Trial {
+		return // trial sandboxes get no public preview links (phishing surface)
 	}
 	if sb.PreviewToken == "" {
 		tok, err := s.db.EnsureSandboxPreviewToken(ctx, sb.ID, randomToken(12))

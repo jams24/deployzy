@@ -62,6 +62,9 @@ func (e *Engine) SandboxPreviewTarget(host string) (target string, ok bool, reas
 	if err != nil || sb == nil {
 		return "", false, "not_found"
 	}
+	if sb.Trial {
+		return "", false, "trial"
+	}
 	if sb.Status != "running" {
 		return "", false, "stopped"
 	}

@@ -948,6 +948,13 @@ func (p *HTTPProxy) proxyToSandbox(w http.ResponseWriter, r *http.Request, sp Sa
 	target, ok, reason := sp.SandboxPreviewTarget(host)
 	if !ok {
 		switch reason {
+		case "trial":
+			writeErrorPage(w, http.StatusForbidden, errorPageData{
+				Code: "403", Title: "Preview not available", BadgeText: "Trial", DotColor: "#6b7280",
+				Heading: "Previews need a paid plan",
+				Body:    "Free-trial sandboxes can't serve public preview links. Upgrade to share what you're running.",
+				Host:    host, Reason: "sandbox_trial", DashURL: "https://app.deployzy.com/billing",
+			})
 		case "stopped":
 			writeErrorPage(w, http.StatusServiceUnavailable, errorPageData{
 				Code: "503", Title: "Sandbox stopped", BadgeText: "Stopped", DotColor: "#f59e0b",
