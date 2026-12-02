@@ -11,24 +11,25 @@ import (
 // Sandbox is an on-demand isolated container a user spins up to run code / get a
 // shell, without deploying a project. Plan-gated, hard-capped and auto-reaped.
 type Sandbox struct {
-	ID             string     `json:"id"`
-	UserID         string     `json:"user_id"`
-	Name           string     `json:"name"`
-	Image          string     `json:"image"`
-	Status         string     `json:"status"` // provisioning|running|stopped|error|deleting
-	ContainerID    *string    `json:"container_id"`
-	WorkerServerID *string    `json:"worker_server_id"`
-	MemoryMB       int        `json:"memory_mb"`
-	CPULimit       float64    `json:"cpu_limit"`
-	Persist        bool       `json:"persist"`
-	Error          string     `json:"error"`
-	LastActiveAt   time.Time  `json:"last_active_at"`
-	ExpiresAt      *time.Time `json:"expires_at"`
-	PreviewToken   string     `json:"-"`
-	DeployedProjectID string  `json:"deployed_project_id"`
-	PreviewURL     string     `json:"preview_url,omitempty"` // template with {port}; filled by the API
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	ID                string            `json:"id"`
+	UserID            string            `json:"user_id"`
+	Name              string            `json:"name"`
+	Image             string            `json:"image"`
+	Status            string            `json:"status"` // provisioning|running|stopped|error|deleting
+	ContainerID       *string           `json:"container_id"`
+	WorkerServerID    *string           `json:"worker_server_id"`
+	MemoryMB          int               `json:"memory_mb"`
+	CPULimit          float64           `json:"cpu_limit"`
+	Persist           bool              `json:"persist"`
+	Error             string            `json:"error"`
+	LastActiveAt      time.Time         `json:"last_active_at"`
+	ExpiresAt         *time.Time        `json:"expires_at"`
+	PreviewToken      string            `json:"-"`
+	DeployedProjectID string            `json:"deployed_project_id"`
+	PreviewURL        string            `json:"preview_url,omitempty"` // template with {port}; filled by the API
+	Env               map[string]string `json:"-"`                     // create-time only (AI provider keys); never stored
+	CreatedAt         time.Time         `json:"created_at"`
+	UpdatedAt         time.Time         `json:"updated_at"`
 }
 
 const sandboxCols = `id, user_id, name, image, status, container_id, worker_server_id,

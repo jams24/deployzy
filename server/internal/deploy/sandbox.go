@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -14,9 +15,30 @@ import (
 // SandboxImage is a curated base image a user may launch a sandbox from. We NEVER
 // run a user-supplied image on a shared host — only this allowlist.
 type SandboxImage struct {
-	ID    string `json:"id"`    // stable id the API/UI uses
-	Label string `json:"label"` // human label
-	Image string `json:"image"` // the actual docker image:tag
+	ID          string `json:"id"`    // stable id the API/UI uses
+	Label       string `json:"label"` // human label
+	Image       string `json:"image"` // the actual docker image:tag
+	Description string `json:"description,omitempty"`
+	MinMemoryMB int    `json:"-"`                   // floor for heavier images
+	AgentKeys   bool   `json:"agent_keys,omitempty"` // UI offers AI provider keys
+}
+
+// SandboxAgentEnv lists the env vars a user may pass into a sandbox (AI
+// provider keys for the coding-agent image). Never stored in our database —
+// handed to docker via a 0600 env-file that is deleted right after.
+var SandboxAgentEnv = map[string]bool{
+	"ANTHROPIC_API_KEY": true, "OPENAI_API_KEY": true, "OPENROUTER_API_KEY": true,
+	"GEMINI_API_KEY": true, "DEEPSEEK_API_KEY": true,
+}
+
+// ImageMinMemory returns the memory floor for a curated image id.
+func ImageMinMemory(id string) int {
+	for _, im := range SandboxImages {
+		if im.ID == id {
+			return im.MinMemoryMB
+		}
+	}
+	return 0
 }
 
 // SandboxImages is the allowlist, in display order.
@@ -25,6 +47,10 @@ var SandboxImages = []SandboxImage{
 	{ID: "node", Label: "Node 22", Image: "node:22-slim"},
 	{ID: "ubuntu", Label: "Ubuntu 24.04", Image: "ubuntu:24.04"},
 	{ID: "go", Label: "Go 1.23", Image: "golang:1.23-alpine"},
+	// Built on the primary from deploy/sandbox-images/agents (never pulled).
+	{ID: "agents", Label: "AI coding agents", Image: "deployzy/sandbox-agents:1",
+		Description: "Claude Code, Codex and opencode preinstalled, plus Node 22, Python, git",
+		MinMemoryMB: 1024, AgentKeys: true},
 }
 
 // ResolveSandboxImage maps a curated id to its docker image; ok=false for an
@@ -103,6 +129,26 @@ func (e *Engine) CreateSandbox(ctx context.Context, sb *db.Sandbox) (string, err
 	if sb.Persist {
 		runner.Exec(ctx, "mkdir", "-p", e.sandboxDataDir(sb.ID))
 		args = append(args, "-v", fmt.Sprintf("%s:/workspace", e.sandboxDataDir(sb.ID)))
+		if sb.Image == "agents" {
+			// Agent logins/config survive stop/start (gVisor's rootfs doesn't).
+			// Deploy-this-sandbox skips .home.
+			args = append(args, "-e", "HOME=/workspace/.home")
+		}
+	}
+	// Provider keys go through a private env-file, not argv (visible in ps).
+	if len(sb.Env) > 0 {
+		f, ferr := os.CreateTemp("", "sbenv-*")
+		if ferr != nil {
+			return "", fmt.Errorf("env file: %w", ferr)
+		}
+		defer os.Remove(f.Name())
+		for k, v := range sb.Env {
+			if SandboxAgentEnv[k] && v != "" && !strings.ContainsAny(v, "\r\n") {
+				fmt.Fprintf(f, "%s=%s\n", k, v)
+			}
+		}
+		f.Close()
+		args = append(args, "--env-file", f.Name())
 	}
 	args = append(args, image,
 		// Keepalive that works on both GNU coreutils and busybox images.

@@ -70,7 +70,7 @@ func (s *Server) handleSandboxPorts(w http.ResponseWriter, r *http.Request) {
 // Folders that never belong in a deploy (rebuilt from manifests at build time).
 var sandboxDeploySkip = map[string]bool{
 	"node_modules": true, ".git": true, "__pycache__": true, ".venv": true, "venv": true,
-	".cache": true, ".npm": true, ".pytest_cache": true, ".mypy_cache": true, ".turbo": true,
+	".cache": true, ".npm": true, ".home": true, ".pytest_cache": true, ".mypy_cache": true, ".turbo": true,
 }
 
 func skipSandboxPath(name string) bool {

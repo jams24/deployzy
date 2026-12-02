@@ -46,9 +46,10 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	u := auth.GetUser(r)
 
 	var req struct {
-		Name    string `json:"name"`
-		Image   string `json:"image"`
-		Persist bool   `json:"persist"`
+		Name    string            `json:"name"`
+		Image   string            `json:"image"`
+		Persist bool              `json:"persist"`
+		Env     map[string]string `json:"env"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
@@ -58,6 +59,18 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	if _, ok := deploy.ResolveSandboxImage(image); !ok {
 		writeError(w, http.StatusBadRequest, "unknown base image")
 		return
+	}
+	env := map[string]string{}
+	for k, v := range req.Env {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		if !deploy.SandboxAgentEnv[k] || len(v) > 400 || strings.ContainsAny(v, "\r\n\x00") {
+			writeError(w, http.StatusBadRequest, "unsupported or invalid key: "+k)
+			return
+		}
+		env[k] = v
 	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
@@ -84,7 +97,11 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 
 	expires := time.Now().Add(deploy.DefaultSandboxLifetime)
-	sb, err := s.db.CreateSandbox(r.Context(), u.ID, name, image, sandboxDefaultMemMB, sandboxDefaultCPU, req.Persist, expires)
+	mem := sandboxDefaultMemMB
+	if m := deploy.ImageMinMemory(image); m > mem {
+		mem = m
+	}
+	sb, err := s.db.CreateSandbox(r.Context(), u.ID, name, image, mem, sandboxDefaultCPU, req.Persist, expires)
 	if err != nil {
 		s.log.Error().Err(err).Msg("create sandbox row failed")
 		writeError(w, http.StatusInternalServerError, "failed to create sandbox")
@@ -99,6 +116,7 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		if gerr != nil || fresh == nil {
 			return
 		}
+		fresh.Env = env
 		cid, cerr := s.deployer.CreateSandbox(ctx, fresh)
 		if cerr != nil {
 			s.log.Warn().Err(cerr).Str("sandbox", id).Msg("sandbox provision failed")

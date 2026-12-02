@@ -1,0 +1,24 @@
+# Deployzy sandbox image: AI coding agents (Claude Code, Codex, opencode).
+# Built ON the primary host (never pulled): see build.sh. Runs under gVisor.
+FROM node:22-bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git curl ca-certificates openssh-client python3 python3-venv python3-pip \
+      ripgrep fd-find jq less nano vim-tiny procps unzip zip build-essential tini \
+    && ln -sf /usr/bin/fdfind /usr/local/bin/fd \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN npm install -g --no-audit --no-fund @anthropic-ai/claude-code @openai/codex opencode-ai \
+    && npm cache clean --force
+
+# Claude Code: we're root inside an isolated gVisor sandbox.
+ENV IS_SANDBOX=1 \
+    DISABLE_AUTOUPDATER=1 \
+    PIP_BREAK_SYSTEM_PACKAGES=1 \
+    EDITOR=nano
+
+COPY motd.sh /etc/profile.d/deployzy-motd.sh
+RUN printf '\n[ -n "$PS1" ] && [ -z "$DZ_MOTD_SHOWN" ] && . /etc/profile.d/deployzy-motd.sh\n' >> /etc/bash.bashrc
+
+WORKDIR /workspace

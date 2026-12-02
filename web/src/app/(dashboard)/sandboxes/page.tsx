@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowSquareOutIcon, ArrowsClockwiseIcon, CircleNotchIcon, CubeIcon, GlobeHemisphereWestIcon, LockKeyIcon, PlayIcon, PlusIcon,
-  RocketLaunchIcon, SparkleIcon, StopIcon, TerminalWindowIcon, TrashIcon, WarningIcon, XIcon,
+  RobotIcon, RocketLaunchIcon, SparkleIcon, StopIcon, TerminalWindowIcon, TrashIcon, WarningIcon, XIcon,
 } from "@phosphor-icons/react";
 import { EmptyState, IconTile, PageHeader, StatusPill } from "@/components/dashboard/kit";
 import { TerminalModal } from "@/components/terminal-modal";
@@ -25,7 +25,7 @@ interface Sandbox {
   preview_url?: string; // https://sbx-<token>-{port}.deployzy.app
   deployed_project_id?: string;
 }
-interface SandboxImage { id: string; label: string; image: string; }
+interface SandboxImage { id: string; label: string; image: string; description?: string; agent_keys?: boolean }
 interface MyLimits {
   plan: string; is_admin: boolean;
   limits: { allow_sandboxes: boolean; max_sandboxes: number };
@@ -58,6 +58,7 @@ export default function SandboxesPage() {
   const [name, setName] = useState("");
   const [image, setImage] = useState("python");
   const [persist, setPersist] = useState(true);
+  const [keys, setKeys] = useState<{ ANTHROPIC_API_KEY: string; OPENAI_API_KEY: string }>({ ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "" });
   const [creating, setCreating] = useState(false);
   const [createErr, setCreateErr] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -102,7 +103,10 @@ export default function SandboxesPage() {
     try {
       const res = await fetch(`${API}/api/v1/sandboxes`, {
         method: "POST", headers: headers(),
-        body: JSON.stringify({ name: name.trim(), image, persist }),
+        body: JSON.stringify({
+          name: name.trim(), image, persist,
+          env: images.find((i) => i.id === image)?.agent_keys ? keys : undefined,
+        }),
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
@@ -110,7 +114,7 @@ export default function SandboxesPage() {
         setCreating(false);
         return;
       }
-      setShowCreate(false); setName(""); setPersist(true);
+      setShowCreate(false); setName(""); setPersist(true); setKeys({ ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "" });
       await load();
     } catch { setCreateErr("Network error"); }
     setCreating(false);
@@ -276,11 +280,28 @@ export default function SandboxesPage() {
             <div className="mb-3 grid grid-cols-2 gap-2">
               {images.map((im) => (
                 <button key={im.id} type="button" onClick={() => setImage(im.id)}
-                  className={`rounded-[10px] border px-3 py-2 text-left text-[13px] transition-colors ${image === im.id ? "border-brand/60 bg-brand/[0.06] font-medium" : "border-[var(--dz-hairline)] hover:border-foreground/20"}`}>
-                  {im.label}
+                  className={`rounded-[10px] border px-3 py-2 text-left text-[13px] transition-colors ${im.description ? "col-span-2" : ""} ${image === im.id ? "border-brand/60 bg-brand/[0.06] font-medium" : "border-[var(--dz-hairline)] hover:border-foreground/20"}`}>
+                  <span className="flex items-center gap-1.5">
+                    {im.agent_keys && <RobotIcon weight="duotone" className="h-4 w-4 text-[var(--dz-green-strong)] dark:text-brand" />}
+                    {im.label}
+                  </span>
+                  {im.description && <span className="mt-0.5 block text-[11.5px] font-normal text-muted-foreground">{im.description}</span>}
                 </button>
               ))}
             </div>
+            {images.find((i) => i.id === image)?.agent_keys && (
+              <div className="mb-3 rounded-[12px] border border-[var(--dz-hairline)] p-3">
+                <p className="mb-2 text-[12px] font-medium text-muted-foreground">Provider keys <span className="font-normal">(optional)</span></p>
+                {([["ANTHROPIC_API_KEY", "Anthropic API key", "sk-ant-…"], ["OPENAI_API_KEY", "OpenAI API key", "sk-…"]] as const).map(([k, label, ph]) => (
+                  <input key={k} type="password" autoComplete="off" spellCheck={false} aria-label={label} placeholder={`${label} · ${ph}`}
+                    value={keys[k]} onChange={(e) => setKeys((v) => ({ ...v, [k]: e.target.value }))}
+                    className="mb-2 w-full rounded-[10px] border border-[var(--dz-hairline)] bg-background px-3 py-2 font-mono text-[12.5px] focus:border-brand/50 focus:outline-none" />
+                ))}
+                <p className="text-[11.5px] leading-snug text-muted-foreground">
+                  Passed only into this sandbox&rsquo;s environment, never saved by Deployzy. You can skip this and sign in from the shell instead (<span className="font-mono">claude</span> supports Claude plans, <span className="font-mono">codex login</span> ChatGPT).
+                </p>
+              </div>
+            )}
             <label className="mb-4 flex cursor-pointer items-center gap-2 text-[13px]">
               <input type="checkbox" checked={persist} onChange={(e) => setPersist(e.target.checked)} className="accent-[var(--dz-green-strong)]" />
               Keep a persistent <code className="rounded bg-foreground/[0.06] px-1">/workspace</code> volume <span className="text-muted-foreground">(survives stop/start)</span>
