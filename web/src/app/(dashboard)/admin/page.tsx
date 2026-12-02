@@ -12,6 +12,7 @@ import { Pager, FilterChip, fmtBytes, timeAgo } from "@/components/admin/pager";
 import { SuspendDialog, type SuspendRequest } from "@/components/admin/suspend-dialog";
 import type { EmailAnalytics as EmailAnalyticsData } from "@/components/admin/email-validator-dashboard";
 import { AnnouncementAdmin } from "@/components/admin/announcement-admin";
+import { ReservedNamesAdmin } from "@/components/admin/reserved-names-admin";
 import {
   Users, Globe, Activity, Search, Trash2, Shield, Crown,
   Server, Plus, Loader2, Rocket, BarChart3, Database, Link2,
@@ -20,7 +21,7 @@ import {
   HardDrive, CheckCircle2, AlertCircle,
   Clock, UserCheck, Layers, ChevronUp, ChevronDown, LayoutTemplate,
   Eye, EyeOff, Copy, Ban, Moon, Flag, Sparkles, ChevronsUpDown, CircleDollarSign, Megaphone,
-  Mail, Bell, Info, AlertTriangle, LifeBuoy, Box, ChevronLeft,
+  Mail, Bell, Info, AlertTriangle, LifeBuoy, Box, ChevronLeft, ShieldAlert,
 } from "lucide-react";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
@@ -41,7 +42,7 @@ const SandboxesAdmin = dynamic(() => import("@/components/admin/sandboxes-admin"
 const ProjectLimitsAdmin = dynamic(() => import("@/components/admin/project-limits-admin").then((m) => m.ProjectLimitsAdmin), { loading: () => <TabSkeleton />, ssr: false });
 const WebsiteAnalytics = dynamic(() => import("@/components/website-analytics").then((m) => m.WebsiteAnalytics), { loading: () => <TabSkeleton />, ssr: false });
 
-type Tab = "overview" | "analytics" | "density" | "website" | "seo" | "plans" | "users" | "projects" | "databases" | "orphans" | "sessions" | "infra" | "backups" | "broadcast" | "announcement" | "vpn" | "ai" | "ai-usage" | "bans" | "abuse" | "email" | "payments" | "feedback" | "sandboxes";
+type Tab = "overview" | "analytics" | "density" | "website" | "seo" | "plans" | "users" | "projects" | "databases" | "orphans" | "sessions" | "infra" | "backups" | "broadcast" | "announcement" | "vpn" | "ai" | "ai-usage" | "bans" | "abuse" | "email" | "payments" | "feedback" | "sandboxes" | "reserved";
 
 // Grouped sidebar navigation — the 17 tabs organised into labelled sections so
 // the console is scannable instead of a single long scroll of pills.
@@ -68,6 +69,7 @@ const NAV_GROUPS: { group: string; items: { id: Tab; label: string; icon: NavIco
     { id: "users", label: "Users", icon: Users },
     { id: "bans", label: "IP Bans", icon: Ban },
     { id: "abuse", label: "Abuse Reports", icon: Flag },
+    { id: "reserved", label: "Reserved Names", icon: ShieldAlert },
     { id: "feedback", label: "Feedback", icon: LifeBuoy },
   ] },
   { group: "Workloads", items: [
@@ -1562,6 +1564,7 @@ export default function AdminPage() {
     { id: "bans", label: "IP Bans", badge: ipBans.length || undefined },
     { id: "abuse", label: "Abuse Reports", badge: abuseReports.filter(r => r.status === "open").length || undefined },
     { id: "feedback", label: "Feedback", badge: feedback.filter(f => f.status === "open").length || undefined },
+    { id: "reserved", label: "Reserved Names" },
     { id: "projects", label: "Projects", badge: projectsTotal },
     { id: "databases", label: "Databases" },
     { id: "sandboxes", label: "Sandboxes" },
@@ -3996,6 +3999,7 @@ export default function AdminPage() {
       )}
 
       {tab === "announcement" && <AnnouncementAdmin />}
+      {tab === "reserved" && <ReservedNamesAdmin />}
       {tab === "sandboxes" && <SandboxesAdmin />}
 
       {tab === "broadcast" && (

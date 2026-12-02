@@ -787,6 +787,13 @@ func (s *Server) handleReserveSubdomain(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	// Reserved / blocked names (impersonation guard) and plan limits apply
+	// here too — this endpoint used to skip them.
+	if ok, reason := s.db.CheckSubdomainAvailable(r.Context(), req.Subdomain, u.ID); !ok {
+		writeError(w, http.StatusConflict, reason)
+		return
+	}
+
 	// Check if already taken
 	existing, _ := s.db.GetReservedSubdomain(r.Context(), req.Subdomain)
 	if existing != nil {

@@ -394,6 +394,9 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 			r.Route("/admin", func(r chi.Router) {
 				r.Use(s.adminOnly)
 				r.Get("/stats", s.handleAdminStats)
+				r.Get("/reserved-names", s.handleAdminReservedNames)
+				r.Post("/reserved-names", s.handleAdminAddReservedName)
+				r.Delete("/reserved-names/{pattern}", s.handleAdminDeleteReservedName)
 				r.Get("/overview", s.handleAdminOverview)
 				r.Get("/insights", s.handleAdminInsights)
 				r.Get("/users", s.handleAdminListUsers)

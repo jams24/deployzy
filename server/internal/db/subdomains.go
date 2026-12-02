@@ -160,11 +160,13 @@ var reservedSystemSubdomains = map[string]bool{
 
 func (d *DB) CheckSubdomainAvailable(ctx context.Context, subdomain, userID string) (bool, string) {
 	sub := strings.ToLower(strings.TrimSpace(subdomain))
-	// Platform/brand subdomains are reserved — only admins may claim them.
-	if reservedSystemSubdomains[sub] {
+	// Platform/brand names (built-in list + admin rules in blocked_names) are
+	// reserved — only admins may claim them.
+	if rule := d.BlockedRuleFor(ctx, sub); rule != "" {
 		var isAdmin bool
 		d.Pool.QueryRow(ctx, `SELECT is_admin FROM users WHERE id = $1`, userID).Scan(&isAdmin)
 		if !isAdmin {
+			d.RecordBlockedAttempt(rule, sub, userID)
 			return false, "this subdomain is reserved"
 		}
 	}
