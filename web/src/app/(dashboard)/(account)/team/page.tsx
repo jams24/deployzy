@@ -1,5 +1,7 @@
 "use client";
 
+import { GradientAvatar } from "@/components/ui/gradient-avatar";
+
 // Teams — shared workspaces with roles. Pick a team, open its workspace,
 // manage members and invites. Removing someone (or leaving) and deleting the
 // team confirm inline.
@@ -27,7 +29,6 @@ const ROLE: Record<string, { label: string; icon: typeof CrownIcon; tone: string
   member: { label: "Member", icon: UserCircleIcon, tone: "border-[var(--dz-hairline)] text-muted-foreground", desc: "Works on the team's projects, tunnels and databases." },
 };
 const fmtDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "—");
-const initials = (s: string) => s.split(/[\s@._-]+/).filter(Boolean).map((p) => p[0]).join("").slice(0, 2).toUpperCase() || "?";
 
 function RoleBadge({ role, className }: { role: string; className?: string }) {
   const r = ROLE[role] ?? ROLE.member;
@@ -55,14 +56,11 @@ function CopyBtn({ text, label }: { text: string; label: string }) {
 
 function TeamMark({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
   return (
-    <span className={cn(
-      "flex shrink-0 items-center justify-center bg-foreground/[0.06] font-semibold text-foreground/75 ring-1 ring-inset ring-[var(--dz-hairline)] dark:bg-white/[0.07]",
+    <GradientAvatar seed={name} shape="square" className={cn(
       size === "sm" && "h-6 w-6 rounded-[7px] text-[10.5px]",
       size === "md" && "h-9 w-9 rounded-[10px] text-[12.5px]",
       size === "lg" && "h-11 w-11 rounded-[13px] text-[14px]",
-    )}>
-      {initials(name)}
-    </span>
+    )} />
   );
 }
 
@@ -296,7 +294,7 @@ export default function TeamPage() {
                       return (
                         <li key={m.user_id} className="px-4 py-3 sm:px-5">
                           <div className="flex items-center gap-3">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-[12.5px] font-semibold">{initials(m.name || m.email)}</span>
+                            <GradientAvatar seed={m.email} label={m.name || m.email} className="h-9 w-9 text-[12.5px]" />
                             <div className="min-w-0 flex-1">
                               <p className="flex items-center gap-2 text-[14px] font-medium">
                                 <span className="truncate">{m.name || m.email.split("@")[0]}</span>

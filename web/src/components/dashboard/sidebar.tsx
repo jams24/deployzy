@@ -1,5 +1,7 @@
 "use client";
 
+import { GradientAvatar } from "@/components/ui/gradient-avatar";
+
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -7,7 +9,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUpRightIcon, BookOpenTextIcon, CaretUpDownIcon, CheckIcon, LightningIcon, MagnifyingGlassIcon, PlusIcon, SignOutIcon, XIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
-import { initials, useModKey, useSession } from "@/lib/use-me";
+import { useModKey, useSession } from "@/lib/use-me";
 import { API, headers } from "@/components/project/project-shared";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { openCommandMenu } from "./command-menu";
@@ -152,9 +154,7 @@ export function Sidebar({ onNavigate, onClose, className }: { onNavigate?: () =>
               teamOpen ? "border-foreground/20" : "border-[var(--dz-hairline)] hover:border-foreground/15",
             )}
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-foreground text-[11.5px] font-semibold text-background">
-              {initials(workspaceName)}
-            </span>
+            <GradientAvatar seed={activeTeam?.id ?? email} label={workspaceName} shape="square" className="h-7 w-7 rounded-[9px] text-[11px]" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13.5px] font-medium leading-tight text-foreground">{workspaceName}</span>
               <span className="block truncate text-[11.5px] leading-tight text-muted-foreground">{activeTeam ? `Team · ${activeTeam.role}` : "Personal"}</span>
@@ -176,9 +176,7 @@ export function Sidebar({ onNavigate, onClose, className }: { onNavigate?: () =>
                   onClick={() => switchTeam(null)}
                   className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] transition-colors hover:bg-muted"
                 >
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-foreground text-[11px] font-semibold text-background">
-                    {initials(name || "Personal")}
-                  </span>
+                  <GradientAvatar seed={email} label={name || "Personal"} shape="square" className="h-6 w-6 rounded-md text-[10px]" />
                   <span className="flex-1 text-left">Personal</span>
                   {!activeTeamId && <CheckIcon className="h-3.5 w-3.5 text-brand" />}
                 </button>
@@ -189,9 +187,7 @@ export function Sidebar({ onNavigate, onClose, className }: { onNavigate?: () =>
                     onClick={() => switchTeam(t.id)}
                     className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] transition-colors hover:bg-muted"
                   >
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-foreground/[0.06] text-[11px] font-semibold text-foreground/75 ring-1 ring-inset ring-[var(--dz-hairline)] dark:bg-white/[0.08]">
-                      {initials(t.name)}
-                    </span>
+                    <GradientAvatar seed={t.id} label={t.name} shape="square" className="h-6 w-6 rounded-md text-[10px]" />
                     <span className="flex-1 truncate text-left">{t.name}</span>
                     {activeTeamId === t.id && <CheckIcon className="h-3.5 w-3.5 text-brand" />}
                   </button>
@@ -284,9 +280,9 @@ export function Sidebar({ onNavigate, onClose, className }: { onNavigate?: () =>
             href="/settings"
             onClick={onNavigate}
             title={email}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground text-[11.5px] font-bold text-background ring-1 ring-border transition-shadow hover:ring-2 hover:ring-brand/50"
+            className="shrink-0 rounded-full transition-shadow hover:ring-2 hover:ring-brand/50"
           >
-            {initials(name || email)}
+            <GradientAvatar seed={email} label={name || email} className="h-8 w-8 text-[11px]" />
           </Link>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13.5px] font-medium leading-tight text-foreground">{name || "Account"}</p>

@@ -1,5 +1,7 @@
 "use client";
 
+import { GradientAvatar } from "@/components/ui/gradient-avatar";
+
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -10,7 +12,7 @@ import {
   LightningIcon, MoonIcon, SignOutIcon, SunIcon, XIcon,
 } from "@phosphor-icons/react";
 import { api } from "@/lib/api";
-import { initials, useSession } from "@/lib/use-me";
+import { useSession } from "@/lib/use-me";
 import { openReportProblem } from "@/components/dashboard/report-problem";
 import { cn } from "@/lib/utils";
 
@@ -54,9 +56,9 @@ export function AccountMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         title={me?.email}
-        className="ml-0.5 flex h-8 w-8 items-center justify-center rounded-full bg-foreground text-[11.5px] font-bold text-background ring-1 ring-border transition-shadow hover:ring-2 hover:ring-brand/50"
+        className="ml-0.5 flex h-8 w-8 items-center justify-center rounded-full transition-shadow hover:ring-2 hover:ring-brand/50"
       >
-        {initials(me?.name || me?.email || "")}
+        <GradientAvatar seed={me?.email || ""} label={me?.name || me?.email || ""} className="h-8 w-8 text-[11px]" />
       </button>
       {/* open only flips on a click, so this never renders during SSR */}
       {open && createPortal(
@@ -106,9 +108,7 @@ function MenuPanel({
 
         {/* Who */}
         <div className="flex items-center gap-3 px-3 py-2.5">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-foreground text-[13px] font-bold text-background">
-            {initials(name || email)}
-          </span>
+          <GradientAvatar seed={email} label={name || email} className="h-10 w-10 text-[13px]" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[14.5px] font-semibold leading-tight">{name || "Your account"}</p>
             <p className="truncate text-[12.5px] text-muted-foreground">{email}</p>
