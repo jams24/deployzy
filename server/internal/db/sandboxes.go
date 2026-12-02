@@ -28,6 +28,7 @@ type Sandbox struct {
 	DeployedProjectID string            `json:"deployed_project_id"`
 	PreviewURL        string            `json:"preview_url,omitempty"` // template with {port}; filled by the API
 	Env               map[string]string `json:"-"`                     // create-time only (AI provider keys); never stored
+	AIUsage           *SandboxAIUsage   `json:"ai_usage,omitempty"`    // gateway usage, filled by the API
 	CreatedAt         time.Time         `json:"created_at"`
 	UpdatedAt         time.Time         `json:"updated_at"`
 }

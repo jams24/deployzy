@@ -19,7 +19,7 @@ type SandboxImage struct {
 	Label       string `json:"label"` // human label
 	Image       string `json:"image"` // the actual docker image:tag
 	Description string `json:"description,omitempty"`
-	MinMemoryMB int    `json:"-"`                   // floor for heavier images
+	MinMemoryMB int    `json:"-"`                    // floor for heavier images
 	AgentKeys   bool   `json:"agent_keys,omitempty"` // UI offers AI provider keys
 }
 
@@ -143,7 +143,9 @@ func (e *Engine) CreateSandbox(ctx context.Context, sb *db.Sandbox) (string, err
 		}
 		defer os.Remove(f.Name())
 		for k, v := range sb.Env {
-			if SandboxAgentEnv[k] && v != "" && !strings.ContainsAny(v, "\r\n") {
+			// Callers validate user-supplied names against SandboxAgentEnv;
+			// the API adds its own gateway vars.
+			if k != "" && v != "" && !strings.ContainsAny(k, "=\r\n") && !strings.ContainsAny(v, "\r\n") {
 				fmt.Fprintf(f, "%s=%s\n", k, v)
 			}
 		}

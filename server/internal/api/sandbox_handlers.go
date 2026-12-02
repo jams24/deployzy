@@ -30,8 +30,12 @@ func (s *Server) handleListSandboxes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to list sandboxes")
 		return
 	}
+	usage, _ := s.db.SandboxAIUsageTotals(r.Context(), u.ID)
 	for _, sb := range list {
 		s.withPreview(r.Context(), sb)
+		if us, ok := usage[sb.ID]; ok {
+			sb.AIUsage = &us
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"sandboxes": list,
@@ -115,6 +119,11 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		fresh, gerr := s.db.GetSandbox(ctx, id)
 		if gerr != nil || fresh == nil {
 			return
+		}
+		if fresh.Image == "agents" {
+			for k, v := range s.sandboxAIEnv(ctx, fresh) {
+				env[k] = v // saved keys win over anything typed in
+			}
 		}
 		fresh.Env = env
 		cid, cerr := s.deployer.CreateSandbox(ctx, fresh)

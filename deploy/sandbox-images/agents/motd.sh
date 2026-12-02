@@ -5,8 +5,10 @@ b=$'\e[1m'; d=$'\e[2m'; c=$'\e[38;5;69m'; g=$'\e[38;5;42m'; r=$'\e[0m'
 echo
 echo "  ${c}▍${r}${b}Deployzy sandbox · AI coding agents${r}"
 echo
-echo "  ${g}claude${r}     Claude Code   ${d}(ANTHROPIC_API_KEY, or log in with your Claude plan)${r}"
-echo "  ${g}codex${r}      OpenAI Codex  ${d}(OPENAI_API_KEY, or 'codex login')${r}"
+case "$ANTHROPIC_BASE_URL" in *deployzy*) ca="${g}✓ your saved Anthropic key, via the Deployzy gateway${r}";; *) ca="${d}log in with your Claude plan, or save a key in Deployzy${r}";; esac
+case "$OPENAI_BASE_URL" in *deployzy*) co="${g}✓ your saved OpenAI key, via the Deployzy gateway${r}";; *) co="${d}'codex login', or save a key in Deployzy${r}";; esac
+echo "  ${g}claude${r}     Claude Code   $ca"
+echo "  ${g}codex${r}      OpenAI Codex  $co"
 echo "  ${g}opencode${r}   opencode      ${d}(any provider key)${r}"
 echo
 echo "  ${d}Your files live in${r} /workspace${d}. Serve on 0.0.0.0 and open the port from${r}"

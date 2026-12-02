@@ -23,6 +23,7 @@ interface Sandbox {
   expires_at: string | null;
   created_at: string;
   preview_url?: string; // https://sbx-<token>-{port}.deployzy.app
+  ai_usage?: { requests: number; input_tokens: number; output_tokens: number };
   deployed_project_id?: string;
 }
 interface SandboxImage { id: string; label: string; image: string; description?: string; agent_keys?: boolean }
@@ -58,7 +59,6 @@ export default function SandboxesPage() {
   const [name, setName] = useState("");
   const [image, setImage] = useState("python");
   const [persist, setPersist] = useState(true);
-  const [keys, setKeys] = useState<{ ANTHROPIC_API_KEY: string; OPENAI_API_KEY: string }>({ ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "" });
   const [creating, setCreating] = useState(false);
   const [createErr, setCreateErr] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -105,7 +105,6 @@ export default function SandboxesPage() {
         method: "POST", headers: headers(),
         body: JSON.stringify({
           name: name.trim(), image, persist,
-          env: images.find((i) => i.id === image)?.agent_keys ? keys : undefined,
         }),
       });
       if (!res.ok) {
@@ -114,7 +113,7 @@ export default function SandboxesPage() {
         setCreating(false);
         return;
       }
-      setShowCreate(false); setName(""); setPersist(true); setKeys({ ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "" });
+      setShowCreate(false); setName(""); setPersist(true);
       await load();
     } catch { setCreateErr("Network error"); }
     setCreating(false);
@@ -220,6 +219,13 @@ export default function SandboxesPage() {
                 </div>
               </div>
               {s.status === "running" && !gated && s.preview_url && <PreviewPorts sandbox={s} />}
+              {s.ai_usage && s.ai_usage.requests > 0 && (
+                <p className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+                  <RobotIcon className="h-3.5 w-3.5" />
+                  {s.ai_usage.requests.toLocaleString()} AI request{s.ai_usage.requests === 1 ? "" : "s"} via your key ·{" "}
+                  {fmtTokens(s.ai_usage.input_tokens + s.ai_usage.output_tokens)} tokens
+                </p>
+              )}
               <div className="flex items-center gap-2">
                 {gated && (s.status === "running" || s.status === "stopped") ? (
                   <Link href="/billing" className="pill pill-xs">
@@ -289,19 +295,7 @@ export default function SandboxesPage() {
                 </button>
               ))}
             </div>
-            {images.find((i) => i.id === image)?.agent_keys && (
-              <div className="mb-3 rounded-[12px] border border-[var(--dz-hairline)] p-3">
-                <p className="mb-2 text-[12px] font-medium text-muted-foreground">Provider keys <span className="font-normal">(optional)</span></p>
-                {([["ANTHROPIC_API_KEY", "Anthropic API key", "sk-ant-…"], ["OPENAI_API_KEY", "OpenAI API key", "sk-…"]] as const).map(([k, label, ph]) => (
-                  <input key={k} type="password" autoComplete="off" spellCheck={false} aria-label={label} placeholder={`${label} · ${ph}`}
-                    value={keys[k]} onChange={(e) => setKeys((v) => ({ ...v, [k]: e.target.value }))}
-                    className="mb-2 w-full rounded-[10px] border border-[var(--dz-hairline)] bg-background px-3 py-2 font-mono text-[12.5px] focus:border-brand/50 focus:outline-none" />
-                ))}
-                <p className="text-[11.5px] leading-snug text-muted-foreground">
-                  Passed only into this sandbox&rsquo;s environment, never saved by Deployzy. You can skip this and sign in from the shell instead (<span className="font-mono">claude</span> supports Claude plans, <span className="font-mono">codex login</span> ChatGPT).
-                </p>
-              </div>
-            )}
+            {images.find((i) => i.id === image)?.agent_keys && <AgentKeys />}
             <label className="mb-4 flex cursor-pointer items-center gap-2 text-[13px]">
               <input type="checkbox" checked={persist} onChange={(e) => setPersist(e.target.checked)} className="accent-[var(--dz-green-strong)]" />
               Keep a persistent <code className="rounded bg-foreground/[0.06] px-1">/workspace</code> volume <span className="text-muted-foreground">(survives stop/start)</span>
@@ -490,6 +484,101 @@ function DeployModal({ sandbox, onClose, onDone }: { sandbox: Sandbox; onClose: 
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+function fmtTokens(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return String(n);
+}
+
+// Which saved provider keys an agents sandbox will be routed through. Keys stay
+// on Deployzy's side: the sandbox only gets a token that dies with it.
+const GATEWAY_PROVIDERS = [
+  { id: "anthropic", label: "Anthropic", tool: "Claude Code", hint: "sk-ant-…" },
+  { id: "openai", label: "OpenAI", tool: "Codex", hint: "sk-…" },
+] as const;
+
+function AgentKeys() {
+  const [keys, setKeys] = useState<{ provider: string; preview: string }[] | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch(`${API}/api/v1/ai/keys`, { headers: authHeaders() });
+      if (r.ok) setKeys((await r.json()).keys || []);
+    } catch { /* ignore */ }
+  }, []);
+  useEffect(() => {
+    let live = true;
+    fetch(`${API}/api/v1/ai/keys`, { headers: authHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (live && d) setKeys(d.keys || []); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+
+  async function save(provider: string) {
+    setBusy(true); setErr("");
+    try {
+      const r = await fetch(`${API}/api/v1/ai/keys`, {
+        method: "PUT", headers: authHeaders(), body: JSON.stringify({ provider, api_key: value.trim() }),
+      });
+      if (!r.ok) { setErr((await r.json().catch(() => ({}))).error || "Couldn't save the key"); return; }
+      setAdding(null); setValue("");
+      await load();
+    } catch { setErr("Network error"); } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="mb-3 rounded-[12px] border border-[var(--dz-hairline)] p-3">
+      <p className="mb-2 text-[12px] font-medium text-muted-foreground">Your AI keys</p>
+      <div className="space-y-1.5">
+        {GATEWAY_PROVIDERS.map((p) => {
+          const k = keys?.find((x) => x.provider === p.id);
+          return (
+            <div key={p.id}>
+              <div className="flex items-center gap-2 text-[12.5px]">
+                <span className={`h-1.5 w-1.5 rounded-full ${k ? "bg-[var(--dz-live)]" : "bg-foreground/20"}`} />
+                <span className="font-medium">{p.tool}</span>
+                <span className="text-muted-foreground">· {p.label}</span>
+                <span className="ml-auto">
+                  {keys === null ? (
+                    <CircleNotchIcon className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+                  ) : k ? (
+                    <span className="font-mono text-[11.5px] text-muted-foreground">{k.preview}</span>
+                  ) : adding !== p.id ? (
+                    <button type="button" onClick={() => { setAdding(p.id); setValue(""); setErr(""); }} className="text-[12px] font-medium text-[var(--dz-green-strong)] hover:underline dark:text-brand">
+                      Add key
+                    </button>
+                  ) : null}
+                </span>
+              </div>
+              {adding === p.id && (
+                <div className="mt-1.5 flex gap-1.5">
+                  <input type="password" autoFocus autoComplete="off" spellCheck={false} value={value} onChange={(e) => setValue(e.target.value)}
+                    placeholder={`${p.label} API key · ${p.hint}`} aria-label={`${p.label} API key`}
+                    className="min-w-0 flex-1 rounded-[10px] border border-[var(--dz-hairline)] bg-background px-3 py-1.5 font-mono text-[12.5px] focus:border-brand/50 focus:outline-none" />
+                  <button type="button" disabled={busy || !value.trim()} onClick={() => save(p.id)} className="pill pill-ink pill-xs disabled:opacity-40">
+                    {busy ? <CircleNotchIcon className="h-3.5 w-3.5 animate-spin" /> : "Save"}
+                  </button>
+                  <button type="button" onClick={() => setAdding(null)} className="pill pill-xs">Cancel</button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {err && <p className="mt-2 text-[11.5px] text-rose-500">{err}</p>}
+      <p className="mt-2.5 text-[11.5px] leading-snug text-muted-foreground">
+        Saved keys stay encrypted on Deployzy. The sandbox gets a token that only works while it runs, so your real key is never inside it. These are the same keys the Deployzy AI agent uses (<Link href="/api-keys" className="underline underline-offset-2">manage</Link>).
+        No key? Sign in from the shell with <span className="font-mono">claude</span> or <span className="font-mono">codex login</span>.
+      </p>
     </div>
   );
 }
