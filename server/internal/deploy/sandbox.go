@@ -128,7 +128,9 @@ func (e *Engine) CreateSandbox(ctx context.Context, sb *db.Sandbox) (string, err
 // Returns "" to mean "docker's default runtime" (emit no --runtime flag).
 func (e *Engine) sandboxRuntime(ctx context.Context, runner *Runner) string {
 	choice := "runsc" // default: gVisor
-	if v, _ := e.db.GetSetting(ctx, "sandbox_runtime"); strings.TrimSpace(v) != "" {
+	if e.db == nil {
+		// no settings available (tests): keep the default
+	} else if v, _ := e.db.GetSetting(ctx, "sandbox_runtime"); strings.TrimSpace(v) != "" {
 		choice = strings.ToLower(strings.TrimSpace(v))
 	}
 	switch choice {

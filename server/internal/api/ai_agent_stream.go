@@ -236,6 +236,10 @@ func (s *Server) streamBuildToChat(ctx context.Context, projectID string, since 
 			case strings.HasPrefix(l.Message, "🤖 Build failed"):
 				// The builder's own repair loop; narrate each attempt once.
 				note(l.Message, "\n\nThe build failed — I'm reading the error and fixing the code ("+attemptOf(l.Message)+")…")
+			case strings.HasPrefix(l.Message, "🧪 Sandbox test failed"):
+				note(l.Message, "\n\nI test-ran it in a sandbox first and it failed ("+strings.TrimSuffix(strings.SplitN(strings.TrimPrefix(l.Message, "🧪 Sandbox test failed: "), " — ", 2)[0], ".")+"). Fixing the code before it goes live ("+attemptOf(l.Message)+")…")
+			case strings.HasPrefix(l.Message, "🧪 Sandbox test passed"):
+				note("pf-pass", "\n\nTest run passed in a sandbox — deploying it for real.")
 			case strings.HasPrefix(l.Message, "🤖 Applied a fix"):
 				note(l.Message+fmt.Sprint(l.ID), "\nApplied a fix — rebuilding.")
 			}
@@ -259,7 +263,7 @@ func (s *Server) streamBuildToChat(ctx context.Context, projectID string, since 
 			url := fmt.Sprintf("https://%s.%s", p.Subdomain, s.deployer.AppDomain)
 			switch {
 			case p.Status == "running" && (deployed || !sawBuilding && !hasError(fresh)):
-				if narratedPrefix(narrated, "🤖 Build failed") {
+				if narratedPrefix(narrated, "🤖 Build failed") || narratedPrefix(narrated, "🧪 Sandbox test failed") {
 					note("fixed", "\n\nFixed it — the app is deployed.")
 				}
 				emit("build_status", map[string]any{"ok": true, "url": url})

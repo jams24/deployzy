@@ -18,6 +18,7 @@ import (
 	"github.com/serverme/serverme/server/internal/auth"
 	"github.com/serverme/serverme/server/internal/billing"
 	"github.com/serverme/serverme/server/internal/db"
+	"github.com/serverme/serverme/server/internal/deploy"
 )
 
 // ── Full code-generation path ────────────────────────────────────────────────
@@ -634,6 +635,20 @@ func (s *Server) deployWithRepair(project *db.Project, files map[string]string, 
 	key := s.llm(ctx).Key
 
 	for round := 0; ; round++ {
+		// Test-run the code in a throwaway sandbox first, so a broken app is
+		// fixed before it ever reaches the project. The last round skips it
+		// and lets the real build have the final word.
+		if round < maxRepairRounds && key != "" && s.preflightEnabled(ctx) {
+			pf := s.runPreflight(ctx, project, files)
+			if !pf.Passed && !pf.Inconclusive {
+				s.db.AddDeployLog(ctx, project.ID, fmt.Sprintf("🧪 Sandbox test failed: %s — AI is fixing the code before deploying (attempt %d/%d)…", pf.Summary, round+1, maxRepairRounds), "build")
+				logs := fmt.Sprintf("PRE-DEPLOY SANDBOX TEST FAILED at the %s step: %s\n(The app was installed, built and started in a clean container with PORT set, then GET / was requested.)\n\n%s", pf.Stage, pf.Summary, pf.Log)
+				if !s.applyRepair(ctx, project, key, prompt, &files, logs) {
+					return
+				}
+				continue
+			}
+		}
 		err := s.deployer.Deploy(ctx, project)
 		if err == nil {
 			return // success
@@ -651,21 +666,65 @@ func (s *Server) deployWithRepair(project *db.Project, files map[string]string, 
 			lb.WriteString(logs[i].Message + "\n")
 		}
 
-		repaired, rerr := s.deepseekRepair(ctx, key, prompt, files, tailString(lb.String(), 6000))
-		if rerr != nil || validateCodegen(repaired) != nil {
-			s.log.Error().Err(rerr).Str("project", project.ID).Msg("codegen: repair generation failed")
+		if !s.applyRepair(ctx, project, key, prompt, &files, tailString(lb.String(), 6000)) {
 			return
 		}
-		newFiles := map[string]string{}
-		for _, f := range repaired.Files {
-			newFiles[f.Path] = f.Content
-		}
-		files = newFiles
-		if err := stageCodegenFiles(project.ID, repaired.Files); err != nil {
-			return
-		}
-		s.db.AddDeployLog(ctx, project.ID, "🤖 Applied a fix — redeploying…", "build")
 	}
+}
+
+// applyRepair asks the model for a fix, stages it and swaps *files in place.
+func (s *Server) applyRepair(ctx context.Context, project *db.Project, key, prompt string, files *map[string]string, logs string) bool {
+	repaired, rerr := s.deepseekRepair(ctx, key, prompt, *files, logs)
+	if rerr != nil || validateCodegen(repaired) != nil {
+		s.log.Error().Err(rerr).Str("project", project.ID).Msg("codegen: repair generation failed")
+		s.db.AddDeployLog(ctx, project.ID, "🤖 Couldn't produce a fix this time.", "error")
+		return false
+	}
+	repaired.Files = normalizeCodegenFiles(repaired.Files)
+	newFiles := map[string]string{}
+	for _, f := range repaired.Files {
+		newFiles[f.Path] = f.Content
+	}
+	*files = newFiles
+	if err := stageCodegenFiles(project.ID, repaired.Files); err != nil {
+		return false
+	}
+	s.db.AddDeployLog(ctx, project.ID, "🤖 Applied a fix — redeploying…", "build")
+	return true
+}
+
+// preflightEnabled: app_setting "ai_preflight" = "off" is the kill switch.
+func (s *Server) preflightEnabled(ctx context.Context) bool {
+	v, _ := s.db.GetSetting(ctx, "ai_preflight")
+	return strings.TrimSpace(strings.ToLower(v)) != "off"
+}
+
+// runPreflight test-runs the generated files and narrates it in the deploy log.
+func (s *Server) runPreflight(ctx context.Context, project *db.Project, files map[string]string) deploy.PreflightResult {
+	lang := "python"
+	if _, ok := files["package.json"]; ok {
+		lang = "typescript"
+	}
+	s.db.AddDeployLog(ctx, project.ID, "🧪 Test-running your app in an isolated sandbox before deploying…", "build")
+	pctx, cancel := context.WithTimeout(ctx, 12*time.Minute)
+	defer cancel()
+	env := map[string]string{}
+	if fresh, _ := s.db.GetProject(ctx, project.ID); fresh != nil {
+		env = fresh.EnvVars
+	}
+	res := s.deployer.PreflightCodegen(pctx, lang, files, env, func(line string) {
+		s.db.AddDeployLog(ctx, project.ID, line, "build")
+	})
+	secs := int(res.Duration.Seconds())
+	switch {
+	case res.Passed:
+		s.db.AddDeployLog(ctx, project.ID, fmt.Sprintf("🧪 Sandbox test passed (%ds): %s ✓", secs, res.Summary), "build")
+	case res.Inconclusive:
+		s.db.AddDeployLog(ctx, project.ID, "🧪 "+strings.ToUpper(res.Summary[:1])+res.Summary[1:]+" — deploying anyway.", "build")
+	}
+	s.log.Info().Str("project", project.ID).Bool("passed", res.Passed).Bool("inconclusive", res.Inconclusive).
+		Str("stage", res.Stage).Str("summary", res.Summary).Dur("took", res.Duration).Msg("codegen preflight")
+	return res
 }
 
 func tailString(s string, n int) string {

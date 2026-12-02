@@ -175,6 +175,7 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 
 			// User
 			r.Get("/users/me", s.handleGetMe)
+			r.Get("/wrapped", s.handleWrapped)
 			r.Get("/users/me/limits", s.handleGetMyLimits)
 			r.With(fullScope).Put("/users/me", s.handleUpdateMe)
 			r.With(fullScope).Delete("/users/me", s.handleDeleteMe)
