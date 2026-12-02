@@ -213,7 +213,8 @@ func (d *DB) ListAllSandboxesAdmin(ctx context.Context) ([]*AdminSandbox, error)
 		       s.expires_at, s.created_at, s.updated_at,
 		       COALESCE(u.email, ''), COALESCE(u.name, ''), COALESCE(u.plan, 'free'),
 		       COALESCE(u.is_admin, false),
-		       COALESCE(u.is_admin, false) OR COALESCE(pl.allow_sandboxes, false)
+		       COALESCE(u.is_admin, false) OR COALESCE(pl.allow_sandboxes, false),
+		       COALESCE(s.trial, false)
 		  FROM sandboxes s
 		  LEFT JOIN users u        ON u.id = s.user_id
 		  LEFT JOIN plan_limits pl ON pl.plan = COALESCE(u.plan, 'free')
@@ -229,7 +230,7 @@ func (d *DB) ListAllSandboxesAdmin(ctx context.Context) ([]*AdminSandbox, error)
 		s := &a.Sandbox
 		if err := rows.Scan(&s.ID, &s.UserID, &s.Name, &s.Image, &s.Status, &s.ContainerID, &s.WorkerServerID,
 			&s.MemoryMB, &s.CPULimit, &s.Persist, &s.Error, &s.LastActiveAt, &s.ExpiresAt, &s.CreatedAt, &s.UpdatedAt,
-			&a.OwnerEmail, &a.OwnerName, &a.OwnerPlan, &a.OwnerIsAdmin, &a.PlanAllows); err != nil {
+			&a.OwnerEmail, &a.OwnerName, &a.OwnerPlan, &a.OwnerIsAdmin, &a.PlanAllows, &s.Trial); err != nil {
 			return nil, fmt.Errorf("scan admin sandbox: %w", err)
 		}
 		out = append(out, &a)

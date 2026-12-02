@@ -438,6 +438,8 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 				r.Get("/plans", s.handleAdminListPlans)
 				r.Put("/plans/{plan}", s.handleAdminUpdatePlan)
 				r.Get("/sandboxes", s.handleAdminListSandboxes)
+				r.Get("/sandbox-trial", s.handleAdminGetSandboxTrial)
+				r.Put("/sandbox-trial", s.handleAdminSetSandboxTrial)
 				r.Get("/project-limits", s.handleAdminProjectLimits)
 				r.Put("/project-limits", s.handleAdminSetProjectLimits)
 
