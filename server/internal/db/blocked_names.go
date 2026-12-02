@@ -213,29 +213,22 @@ type NameConflict struct {
 
 func (d *DB) BlockedNameConflicts(ctx context.Context) ([]NameConflict, error) {
 	rules := d.loadBlockedRules(ctx, false)
-	out := []NameConflict{}
-	rows, err := d.Pool.Query(ctx, `
-		SELECT p.subdomain, 'project', COALESCE(u.email,''), COALESCE(p.status,'')
-		  FROM projects p JOIN users u ON u.id = p.user_id
-		 WHERE NOT COALESCE(u.is_admin, false) AND COALESCE(p.subdomain,'') <> ''
-		UNION ALL
-		SELECT r.subdomain, 'tunnel', COALESCE(u.email,''), ''
-		  FROM reserved_subdomains r JOIN users u ON u.id = r.user_id
-		 WHERE NOT COALESCE(u.is_admin, false)`)
+	// allNameHolders already folds a project's own tunnel reservation into
+	// the project row, so each name shows once.
+	holders, err := d.allNameHolders(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var c NameConflict
-		if err := rows.Scan(&c.Subdomain, &c.Kind, &c.UserEmail, &c.Status); err != nil {
-			return nil, err
+	out := []NameConflict{}
+	for _, h := range holders {
+		if h.IsAdmin {
+			continue
 		}
-		if c.Rule = MatchBlockedRule(c.Subdomain, rules); c.Rule != "" {
-			out = append(out, c)
+		if rule := MatchBlockedRule(h.Subdomain, rules); rule != "" {
+			out = append(out, NameConflict{Subdomain: h.Subdomain, Kind: h.Kind, Rule: rule, UserEmail: h.UserEmail, Status: h.Status})
 		}
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // GlobMatch matches a wildcard pattern ("paypa*", "*paypal*", "*-login",
