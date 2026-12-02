@@ -1455,6 +1455,69 @@ type containerExit struct {
 	FinishedAt   time.Time
 	Error        string
 	MemoryBytes  int64
+	// OOMKills are memory-limit kills of this container in the run-up to the
+	// stop. Docker's OOMKilled flag only describes the LAST run, so an app
+	// that ran out of memory and then failed to boot on restart looked like a
+	// plain crash ("OOM-killed: false") — clawbet, 2026-12-02.
+	OOMKills []time.Time
+	// PlanMaxMemoryMB is the owner's plan ceiling, for the "raise it" hint.
+	PlanMaxMemoryMB int
+}
+
+// oomLookback is how far before the stop we look for memory kills: long
+// enough to cover a whole restart loop, short enough not to blame an old one.
+const oomLookback = 30 * time.Minute
+
+// recentOOMKills finds memory-limit kills of the container from Docker's own
+// event log and the kernel log (Docker keeps only recent events, the kernel
+// log survives longer). Times are deduplicated.
+func recentOOMKills(ctx context.Context, runner *Runner, x *containerExit) []time.Time {
+	end := x.FinishedAt
+	if end.IsZero() {
+		end = time.Now()
+	}
+	since := end.Add(-oomLookback).Unix()
+	until := end.Add(time.Minute).Unix()
+	id := x.ID
+	if len(id) < 12 || strings.ContainsAny(id, " '\";|&$`") {
+		return nil
+	}
+	cmd := fmt.Sprintf(`docker events --since %d --until %d --filter container=%s --filter event=oom --format 'D {{.Time}}' 2>/dev/null; `+
+		`journalctl -k --since @%d --until @%d --no-pager -o short-unix 2>/dev/null | grep 'oom-kill:' | grep %s | awk '{print "K", $1}'`,
+		since, until, id, since, until, id[:12])
+	out, err := runner.RunShell(ctx, cmd)
+	if err != nil && len(out) == 0 {
+		return nil
+	}
+	var kills []time.Time
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 {
+			continue
+		}
+		sec, err := strconv.ParseFloat(f[1], 64)
+		if err != nil || sec <= 0 {
+			continue
+		}
+		t := time.Unix(int64(sec), 0).UTC()
+		dup := false
+		for _, k := range kills {
+			if d := k.Sub(t); d > -5*time.Second && d < 5*time.Second {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			kills = append(kills, t)
+		}
+	}
+	sort.Slice(kills, func(i, j int) bool { return kills[i].Before(kills[j]) })
+	return kills
+}
+
+// ranOutOfMemory: the last run, or one shortly before it, hit the memory limit.
+func (x *containerExit) ranOutOfMemory() bool {
+	return x.OOMKilled || len(x.OOMKills) > 0
 }
 
 func inspectExit(ctx context.Context, runner *Runner, name string) (*containerExit, error) {
@@ -1483,19 +1546,39 @@ const restartBudget = 5
 // restart policy ever kicked in — e.g. a host reboot or a Docker restart,
 // after which on-failure containers are not brought back.
 func (x *containerExit) externalStop() bool {
-	return !x.OOMKilled && x.RestartCount == 0 && (x.ExitCode == 143 || x.ExitCode == 137)
+	return !x.ranOutOfMemory() && x.RestartCount == 0 && (x.ExitCode == 143 || x.ExitCode == 137)
 }
 
 // describe is the owner-facing explanation of why the container stopped.
 func (x *containerExit) describe() string {
 	var b strings.Builder
+	limitMB := int(x.MemoryBytes / (1 << 20))
 	switch {
-	case x.OOMKilled:
-		fmt.Fprintf(&b, "Killed for running out of memory")
-		if x.MemoryBytes > 0 {
-			fmt.Fprintf(&b, " (limit %d MB)", x.MemoryBytes/(1<<20))
+	case x.ranOutOfMemory():
+		b.WriteString("Out of memory: your project reached its memory limit")
+		if limitMB > 0 {
+			fmt.Fprintf(&b, " of %d MB", limitMB)
 		}
-		b.WriteString(". Reduce memory use or move to a plan with more memory.")
+		b.WriteString(" and was killed")
+		switch n := len(x.OOMKills); {
+		case n == 1:
+			fmt.Fprintf(&b, " at %s UTC", x.OOMKills[0].Format("15:04:05"))
+		case n > 1:
+			fmt.Fprintf(&b, " %d times (first at %s UTC)", n, x.OOMKills[0].Format("15:04:05"))
+		}
+		b.WriteString(".")
+		if !x.OOMKilled && x.RestartCount > 0 {
+			// The memory kill started it; the restarts then failed for their own
+			// reason (shown in the output below).
+			fmt.Fprintf(&b, " It was restarted automatically but crashed %d times in a row afterwards (see the output below), so it was stopped.", x.RestartCount+1)
+		}
+		b.WriteString("\nTo fix: ")
+		if x.PlanMaxMemoryMB > limitMB && limitMB > 0 {
+			fmt.Fprintf(&b, "raise Memory in the project's Settings (your plan allows up to %d MB), or ", x.PlanMaxMemoryMB)
+		} else {
+			b.WriteString("upgrade your plan for a higher memory ceiling, or ")
+		}
+		b.WriteString("reduce how much memory the app uses.")
 	case x.RestartCount >= restartBudget:
 		fmt.Fprintf(&b, "Crashed %d times in a row (restarted automatically %d times), so it was stopped.", x.RestartCount+1, x.RestartCount)
 	case x.ExitCode == 0:
@@ -1507,7 +1590,18 @@ func (x *containerExit) describe() string {
 	default:
 		fmt.Fprintf(&b, "Exited with code %d.", x.ExitCode)
 	}
-	fmt.Fprintf(&b, "\nExit code: %d · OOM-killed: %t · Automatic restarts: %d/%d", x.ExitCode, x.OOMKilled, x.RestartCount, restartBudget)
+	oom := "no"
+	if x.ranOutOfMemory() {
+		oom = "yes"
+		if len(x.OOMKills) > 1 {
+			oom = fmt.Sprintf("yes (%d×)", len(x.OOMKills))
+		}
+	}
+	fmt.Fprintf(&b, "\nExit code: %d · Out of memory: %s", x.ExitCode, oom)
+	if limitMB > 0 {
+		fmt.Fprintf(&b, " · Memory limit: %d MB", limitMB)
+	}
+	fmt.Fprintf(&b, " · Automatic restarts: %d/%d", x.RestartCount, restartBudget)
 	if !x.StartedAt.IsZero() && !x.FinishedAt.IsZero() && x.FinishedAt.After(x.StartedAt) {
 		fmt.Fprintf(&b, " · Last run: %s (stopped %s UTC)", x.FinishedAt.Sub(x.StartedAt).Round(time.Second), x.FinishedAt.UTC().Format("2006-01-02 15:04:05"))
 	}
@@ -1554,6 +1648,15 @@ func (e *Engine) handleStoppedContainer(ctx context.Context, runner *Runner, p *
 		return
 	}
 
+	if !x.OOMKilled {
+		x.OOMKills = recentOOMKills(ctx, runner, x)
+	}
+	if u, uerr := e.db.GetUserByID(ctx, fresh.UserID); uerr == nil && u != nil {
+		if pl, perr := e.db.GetPlanLimits(ctx, u.Plan); perr == nil && pl != nil {
+			x.PlanMaxMemoryMB = pl.MaxMemoryMB
+		}
+	}
+
 	logs := ""
 	if lout, lerr := runner.RunShell(ctx, "docker logs --tail 40 --timestamps "+shellQuote(containerName)+" 2>&1"); lerr == nil {
 		logs = strings.TrimSpace(string(lout))
@@ -1580,10 +1683,16 @@ func (e *Engine) handleStoppedContainer(ctx context.Context, runner *Runner, p *
 		msg += "\n\nLast output before it stopped:\n" + trimLogs(logs, 4000)
 	}
 	e.logMsg(ctx, p.ID, msg, "error")
-	e.log.Warn().Str("project", fresh.Name).Str("container", containerName).Int("exit", x.ExitCode).Bool("oom", x.OOMKilled).Int("restarts", x.RestartCount).Msg("crash sweep: marked project crashed")
+	e.log.Warn().Str("project", fresh.Name).Str("container", containerName).Int("exit", x.ExitCode).Bool("oom", x.ranOutOfMemory()).Int("oom_kills", len(x.OOMKills)).Int("restarts", x.RestartCount).Msg("crash sweep: marked project crashed")
 	// Notify the owner (Railway-style). Fires once: the project leaves the
 	// 'running' set after this, so the sweep won't re-email it.
-	go e.sendDeployFailedEmail(fresh, reason+"\n\n"+logs, fmt.Sprintf("Your app crashed — %s is offline", fresh.Name), true)
+	subject := fmt.Sprintf("Your app crashed — %s is offline", fresh.Name)
+	if x.ranOutOfMemory() {
+		subject = fmt.Sprintf("%s ran out of memory and is offline", fresh.Name)
+	}
+	// Reason first and the log tail kept short, so the email (which shows the
+	// last ~1800 bytes) never cuts the reason off.
+	go e.sendDeployFailedEmail(fresh, reason+"\n\n"+trimLogs(logs, 1200), subject, true)
 }
 
 // LogStreamCmd returns an *exec.Cmd (not yet started) that streams live
@@ -1702,7 +1811,7 @@ func (e *Engine) fireWebhooks(project *db.Project, event, status string) {
 func (e *Engine) sendDeployFailedEmail(project *db.Project, crashLogs, subject string, crashed bool) {
 	// In-app notification (bell feed) — independent of whether email is wired up.
 	_ = e.db.CreateNotification(context.Background(), project.UserID, "error", subject,
-		trimLogs(crashLogs, 200), "/projects/"+project.ID)
+		notificationSummary(crashLogs, crashed), "/projects/"+project.ID)
 
 	if e.emailSvc == nil {
 		return
@@ -2057,6 +2166,25 @@ var validCommitSHARe = regexp.MustCompile(`^[a-fA-F0-9]{7,64}$`)
 
 func isValidCommitSHA(s string) bool {
 	return validCommitSHARe.MatchString(s)
+}
+
+// notificationSummary is the one-line bell preview: for a crash, the reason
+// (the first line); for a failed deploy, the end of the log, where the error is.
+func notificationSummary(s string, crashed bool) string {
+	s = strings.TrimSpace(s)
+	if crashed {
+		if i := strings.IndexByte(s, '\n'); i > 0 {
+			s = s[:i]
+		}
+		if len(s) > 220 {
+			s = s[:217] + "…"
+		}
+		return s
+	}
+	if len(s) > 200 {
+		s = "…" + strings.TrimSpace(s[len(s)-200:])
+	}
+	return s
 }
 
 // trimLogs truncates a log string to at most n characters, keeping the tail
