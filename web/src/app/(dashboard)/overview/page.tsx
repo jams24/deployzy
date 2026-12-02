@@ -7,6 +7,7 @@ import { AnimatedCounter } from "@/components/marketing/animated-counter";
 import { EmptyState, StackIcon, StatusPill, statusTone, type Tone } from "@/components/dashboard/kit";
 import type { UsageResponse } from "@/components/billing/types";
 import { useApi } from "@/lib/swr";
+import { WrappedBanner } from "@/components/wrapped/banner";
 import { cn } from "@/lib/utils";
 
 // Overview: the dashboard landing. A framed "at a glance" row (fleet health and
@@ -150,6 +151,8 @@ export default function OverviewPage() {
           </p>
         </div>
       </div>
+
+      <WrappedBanner />
 
       {/* At a glance — one framed table of fleet counts */}
       <section className="rise surface overflow-hidden rounded-[16px]" style={{ animationDelay: "60ms" }}>

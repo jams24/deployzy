@@ -97,6 +97,36 @@ function Heatmap({ w, compact = false }: { w: Wrapped; compact?: boolean }) {
   );
 }
 
+// Twelve mini calendars: the year at a size you can actually read.
+function MonthGrid({ w }: { w: Wrapped }) {
+  const max = Math.max(1, ...Object.values(w.days));
+  const shade = ["bg-white/[0.06]", "bg-[#2B59FF]/35", "bg-[#2B59FF]/60", "bg-[#4F76FF]/85", "bg-[#8CA6FF]"];
+  return (
+    <div className="grid grid-cols-3 gap-x-4 gap-y-3">
+      {MONTHS.map((m, mi) => {
+        const first = new Date(Date.UTC(w.year, mi, 1)).getUTCDay();
+        const len = new Date(Date.UTC(w.year, mi + 1, 0)).getUTCDate();
+        const total = w.months[mi] ?? 0;
+        return (
+          <div key={m} className="wr-in" style={{ animationDelay: `${mi * 45}ms` }}>
+            <div className="mb-1 flex items-baseline justify-between font-mono text-[9.5px] uppercase tracking-[0.12em]">
+              <span className="text-white/55">{m}</span>
+              <span className={total ? "text-white/80" : "text-white/25"}>{total}</span>
+            </div>
+            <div className="grid grid-cols-7 gap-[2px]">
+              {Array.from({ length: first }).map((_, i) => <span key={`b${i}`} />)}
+              {Array.from({ length: len }).map((_, d) => {
+                const key = `${w.year}-${String(mi + 1).padStart(2, "0")}-${String(d + 1).padStart(2, "0")}`;
+                return <span key={key} className={`aspect-square rounded-[2px] ${shade[level(w.days[key] || 0, max)]}`} />;
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function Bars({ values, labels, peakText }: { values: number[]; labels: string[]; peakText?: (i: number) => string }) {
   const max = Math.max(1, ...values);
   const peak = values.indexOf(Math.max(...values));
@@ -173,9 +203,8 @@ const SLIDES: Slide[] = [
           across <b className="font-semibold text-white">{w.projects_shipped} project{w.projects_shipped === 1 ? "" : "s"}</b> on{" "}
           <b className="font-semibold text-white">{w.active_days} day{w.active_days === 1 ? "" : "s"}</b>.
         </p>
-        <div className="mt-auto">
-          <Eyebrow>Every day of {w.year}</Eyebrow>
-          <div className="mt-3"><Heatmap w={w} /></div>
+        <div className="mt-auto pt-6">
+          <MonthGrid w={w} />
         </div>
       </div>
     ),
@@ -480,7 +509,7 @@ export function WrappedStory({ data, error, onClose }: { data: Wrapped | null; e
       if (e.key === "ArrowRight") go(1);
       else if (e.key === "ArrowLeft") go(-1);
       else if (e.key === "Escape") onClose();
-      else if (e.key === " ") { e.preventDefault(); setPaused((p) => !p); }
+      else if (e.key === " " && !(e.target as HTMLElement)?.closest?.("button,a,input")) { e.preventDefault(); setPaused((p) => !p); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
