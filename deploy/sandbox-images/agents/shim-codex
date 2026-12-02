@@ -1,0 +1,4 @@
+#!/bin/sh
+# Pick up keys saved in Deployzy since the sandbox started, then run codex.
+eval "$(/usr/local/bin/dz-ai-env)"
+exec /usr/local/bin/codex "$@"

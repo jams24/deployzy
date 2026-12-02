@@ -1,0 +1,28 @@
+#!/bin/sh
+# Prints shell exports that route coding agents through the Deployzy AI
+# gateway for whichever providers the owner has saved keys for RIGHT NOW.
+# Usage: eval "$(dz-ai-env)". Prints nothing if the gateway can't be reached
+# (the env set at create stays as it was). Cached for 60s.
+[ -n "$DEPLOYZY_AI_GATEWAY" ] && [ -n "$DEPLOYZY_AI_TOKEN" ] || exit 0
+cache=/tmp/.dz-ai-providers
+now=$(date +%s)
+if [ -f "$cache" ] && [ $((now - $(stat -c %Y "$cache" 2>/dev/null || echo 0))) -lt 60 ]; then
+  list=$(cat "$cache")
+else
+  body=$(curl -fsS -m 4 -H "Authorization: Bearer $DEPLOYZY_AI_TOKEN" "$DEPLOYZY_AI_GATEWAY/_providers" 2>/dev/null) || exit 0
+  list=$(printf '%s' "$body" | jq -r '.providers // [] | map(select(test("^[a-z]+$"))) | join(",")' 2>/dev/null) || exit 0
+  printf '%s' "$list" > "$cache" 2>/dev/null
+fi
+has() { case ",$list," in *",$1,"*) return 0;; esac; return 1; }
+echo "export DEPLOYZY_AI_PROVIDERS='$list'"
+if has anthropic; then
+  echo "export ANTHROPIC_BASE_URL='$DEPLOYZY_AI_GATEWAY/anthropic' ANTHROPIC_API_KEY=\"\$DEPLOYZY_AI_TOKEN\""
+else
+  # Key removed: drop our routing so Claude Code falls back to plan login.
+  case "$ANTHROPIC_API_KEY" in dzs_*) echo "unset ANTHROPIC_API_KEY ANTHROPIC_BASE_URL";; esac
+fi
+if has openai; then
+  echo "export OPENAI_BASE_URL='$DEPLOYZY_AI_GATEWAY/openai/v1' OPENAI_API_KEY=\"\$DEPLOYZY_AI_TOKEN\""
+else
+  case "$OPENAI_API_KEY" in dzs_*) echo "unset OPENAI_API_KEY OPENAI_BASE_URL";; esac
+fi

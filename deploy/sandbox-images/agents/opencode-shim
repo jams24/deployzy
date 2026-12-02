@@ -1,4 +1,6 @@
 #!/bin/sh
-# Refresh the Deployzy gateway config, then run the real opencode.
+# Pick up keys saved in Deployzy since the sandbox started, refresh the
+# gateway config, then run the real opencode.
+eval "$(/usr/local/bin/dz-ai-env)"
 /usr/local/bin/dz-opencode-config >/dev/null 2>&1 || true
 exec /usr/local/bin/opencode "$@"

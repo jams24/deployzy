@@ -534,6 +534,7 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 	})
 
 	// Sandbox AI gateway: authenticated by the sandbox token, not a session.
+	r.Get("/api/v1/ai/sandbox/_providers", s.handleSandboxAIProviders)
 	r.HandleFunc("/api/v1/ai/sandbox/{provider}/*", s.handleSandboxAIGateway)
 
 	// Public site-wide announcement banner (no auth — shown across the app)

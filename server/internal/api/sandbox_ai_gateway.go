@@ -152,6 +152,40 @@ var sbxClient = &http.Client{Transport: &http.Transport{
 	ResponseHeaderTimeout: 5 * time.Minute, ForceAttemptHTTP2: true,
 }}
 
+// handleSandboxAIProviders tells a running sandbox which providers its owner
+// has keys for right now, so keys saved (or removed) after the sandbox was
+// created take effect on the next shell or agent launch.
+func (s *Server) handleSandboxAIProviders(w http.ResponseWriter, r *http.Request) {
+	tok := r.Header.Get("x-api-key")
+	if tok == "" {
+		tok = strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	}
+	sbID, ok := s.parseSandboxAIToken(tok)
+	if !ok {
+		gatewayError(w, http.StatusUnauthorized, "invalid Deployzy sandbox token")
+		return
+	}
+	sb := s.gatewaySandbox(r.Context(), sbID)
+	if sb == nil || sb.Status != "running" {
+		gatewayError(w, http.StatusUnauthorized, "this sandbox's AI token is no longer valid (sandbox stopped or deleted)")
+		return
+	}
+	keys, err := s.db.ListUserAIKeys(r.Context(), sb.UserID)
+	if err != nil {
+		gatewayError(w, http.StatusServiceUnavailable, "couldn't read your saved keys")
+		return
+	}
+	routed := []string{}
+	for _, k := range keys {
+		if _, ok := sbxUpstreams[k.Provider]; ok {
+			routed = append(routed, k.Provider)
+		}
+	}
+	sort.Strings(routed)
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"providers": routed})
+}
+
 func (s *Server) handleSandboxAIGateway(w http.ResponseWriter, r *http.Request) {
 	provider := chi.URLParam(r, "provider")
 	up, ok := sbxUpstreams[provider]
