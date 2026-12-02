@@ -873,3 +873,16 @@ html:not(.dark) .gradient-border { --gb-bg: #ffffff; }
 .docs-scroll { scrollbar-width: thin; }
 .docs-noscroll { scrollbar-width: none; }
 .docs-noscroll::-webkit-scrollbar { display: none; }
+
+/* Native selects: drop the platform chrome (Safari's grey gradient) and draw
+   our own caret, so every <select> matches the inputs next to it. :where()
+   keeps specificity at zero — any component class still wins. */
+:where(select:not([multiple]):not([size])) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8f98' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+  background-size: 12px;
+  padding-right: 2rem;
+}

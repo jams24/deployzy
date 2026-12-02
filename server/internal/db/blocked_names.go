@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -14,7 +15,7 @@ import (
 
 type BlockedName struct {
 	Pattern   string    `json:"pattern"`
-	Match     string    `json:"match"` // exact | contains | prefix
+	Match     string    `json:"match"` // exact | contains | prefix | glob
 	Reason    string    `json:"reason"`
 	CreatedBy string    `json:"created_by"`
 	CreatedAt time.Time `json:"created_at"`
@@ -82,6 +83,10 @@ func MatchBlockedRule(sub string, rules []BlockedName) string {
 			}
 		case "contains":
 			if p := NormalizeName(r.Pattern); p != "" && strings.Contains(norm, p) {
+				return r.Pattern
+			}
+		case "glob":
+			if GlobMatch(r.Pattern, sub) {
 				return r.Pattern
 			}
 		}
@@ -232,3 +237,179 @@ func (d *DB) BlockedNameConflicts(ctx context.Context) ([]NameConflict, error) {
 	}
 	return out, rows.Err()
 }
+
+// GlobMatch matches a wildcard pattern ("paypa*", "*paypal*", "*-login",
+// "deployzy*") against a subdomain. Both sides are normalised segment by
+// segment, so look-alikes and hyphens don't slip through. A pattern without
+// '*' is an exact match.
+func GlobMatch(pattern, sub string) bool {
+	re := globRegexp(pattern)
+	return re != nil && re.MatchString(NormalizeName(sub))
+}
+
+var (
+	globMu    sync.Mutex
+	globCache = map[string]*regexp.Regexp{}
+)
+
+func globRegexp(pattern string) *regexp.Regexp {
+	globMu.Lock()
+	defer globMu.Unlock()
+	if re, ok := globCache[pattern]; ok {
+		return re
+	}
+	parts := strings.Split(strings.ToLower(pattern), "*")
+	for i, p := range parts {
+		parts[i] = regexp.QuoteMeta(NormalizeName(p))
+	}
+	re, err := regexp.Compile("^" + strings.Join(parts, ".*") + "$")
+	if err != nil {
+		return nil
+	}
+	if len(globCache) > 500 {
+		globCache = map[string]*regexp.Regexp{}
+	}
+	globCache[pattern] = re
+	return re
+}
+
+// NameHolder is an existing project or tunnel reservation using a subdomain.
+type NameHolder struct {
+	Subdomain   string `json:"subdomain"`
+	Kind        string `json:"kind"` // project | tunnel
+	ProjectID   string `json:"project_id,omitempty"`
+	ProjectName string `json:"project_name,omitempty"`
+	UserID      string `json:"user_id"`
+	UserEmail   string `json:"user_email"`
+	IsAdmin     bool   `json:"is_admin"`
+	Status      string `json:"status"`
+	Rule        string `json:"rule,omitempty"`
+}
+
+// allNameHolders lists every project subdomain plus tunnel reservations that
+// aren't just the shadow row of the owner's own project.
+func (d *DB) allNameHolders(ctx context.Context) ([]NameHolder, error) {
+	rows, err := d.Pool.Query(ctx, `
+		SELECT p.subdomain, 'project', p.id::text, COALESCE(p.name,''), u.id::text, COALESCE(u.email,''), COALESCE(u.is_admin,false), COALESCE(p.status,'')
+		  FROM projects p JOIN users u ON u.id = p.user_id
+		 WHERE COALESCE(p.subdomain,'') <> ''
+		UNION ALL
+		SELECT r.subdomain, 'tunnel', '', '', u.id::text, COALESCE(u.email,''), COALESCE(u.is_admin,false), ''
+		  FROM reserved_subdomains r JOIN users u ON u.id = r.user_id
+		 WHERE NOT EXISTS (SELECT 1 FROM projects p WHERE p.subdomain = r.subdomain AND p.user_id = r.user_id)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []NameHolder{}
+	for rows.Next() {
+		var h NameHolder
+		if err := rows.Scan(&h.Subdomain, &h.Kind, &h.ProjectID, &h.ProjectName, &h.UserID, &h.UserEmail, &h.IsAdmin, &h.Status); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// FindNameHolders searches existing subdomains: a wildcard pattern
+// ("paypa*") or, without '*', a look-alike-insensitive substring.
+func (d *DB) FindNameHolders(ctx context.Context, pattern string, limit int) ([]NameHolder, int, error) {
+	all, err := d.allNameHolders(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	rules := d.loadBlockedRules(ctx, false)
+	q := strings.ToLower(strings.TrimSpace(pattern))
+	nq := NormalizeName(q)
+	out := []NameHolder{}
+	total := 0
+	for _, h := range all {
+		ok := false
+		if strings.Contains(q, "*") {
+			ok = GlobMatch(q, h.Subdomain)
+		} else {
+			ok = nq != "" && strings.Contains(NormalizeName(h.Subdomain), nq)
+		}
+		if !ok {
+			continue
+		}
+		total++
+		if len(out) < limit {
+			h.Rule = MatchBlockedRule(h.Subdomain, rules)
+			out = append(out, h)
+		}
+	}
+	return out, total, nil
+}
+
+// SubdomainTaken reports whether any project, tunnel reservation or
+// multi-service route already uses sub.
+func (d *DB) SubdomainTaken(ctx context.Context, sub string) bool {
+	var n int
+	_ = d.Pool.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM projects WHERE subdomain = $1) +
+		(SELECT count(*) FROM reserved_subdomains WHERE subdomain = $1) +
+		(SELECT count(*) FROM service_routes WHERE subdomain = $1)`, sub).Scan(&n)
+	return n > 0
+}
+
+type ReclaimResult struct {
+	Kind        string `json:"kind"`
+	OldName     string `json:"old"`
+	NewName     string `json:"new,omitempty"`
+	UserID      string `json:"user_id"`
+	UserEmail   string `json:"user_email"`
+	UserName    string `json:"-"`
+	ProjectID   string `json:"project_id,omitempty"`
+	ProjectName string `json:"project_name,omitempty"`
+}
+
+// ReclaimSubdomain takes `old` away from whoever holds it. A project moves to
+// newSub (its service routes and tunnel reservation follow) and keeps
+// running; a bare tunnel reservation is released. One transaction.
+func (d *DB) ReclaimSubdomain(ctx context.Context, old, newSub string) (*ReclaimResult, error) {
+	tx, err := d.Pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	res := &ReclaimResult{OldName: old}
+	err = tx.QueryRow(ctx, `SELECT p.id::text, COALESCE(p.name,''), u.id::text, COALESCE(u.email,''), COALESCE(u.name,'')
+		FROM projects p JOIN users u ON u.id = p.user_id WHERE p.subdomain = $1 FOR UPDATE OF p`, old).
+		Scan(&res.ProjectID, &res.ProjectName, &res.UserID, &res.UserEmail, &res.UserName)
+	if err == nil {
+		if newSub == "" {
+			return nil, errString("a project needs a new subdomain")
+		}
+		res.Kind, res.NewName = "project", newSub
+		if _, err := tx.Exec(ctx, `UPDATE projects SET subdomain = $1, updated_at = now() WHERE id = $2`, newSub, res.ProjectID); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE service_routes SET subdomain = $1 || substr(subdomain, $2)
+			WHERE project_id::text = $3 AND subdomain LIKE $4`, newSub, len(old)+1, res.ProjectID, old+"-%"); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE reserved_subdomains SET subdomain = $1 WHERE subdomain = $2 AND user_id::text = $3`, newSub, old, res.UserID); err != nil {
+			return nil, err
+		}
+	} else {
+		err = tx.QueryRow(ctx, `SELECT u.id::text, COALESCE(u.email,''), COALESCE(u.name,'')
+			FROM reserved_subdomains r JOIN users u ON u.id = r.user_id WHERE r.subdomain = $1`, old).
+			Scan(&res.UserID, &res.UserEmail, &res.UserName)
+		if err != nil {
+			return nil, errString("nothing uses that subdomain")
+		}
+		res.Kind = "tunnel"
+	}
+	// Any other reservation of the old name (another user's tunnel) goes too.
+	if _, err := tx.Exec(ctx, `DELETE FROM reserved_subdomains WHERE subdomain = $1`, old); err != nil {
+		return nil, err
+	}
+	return res, tx.Commit(ctx)
+}
+
+type errString string
+
+func (e errString) Error() string { return string(e) }

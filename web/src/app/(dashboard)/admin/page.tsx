@@ -5,6 +5,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { REGION_PRESETS } from "@/lib/regions";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -1919,7 +1920,7 @@ export default function AdminPage() {
             </div>
           )}
 
-          <div className="rounded-xl border border-border/60 overflow-hidden">
+          <div className="surface rounded-[14px] overflow-hidden">
             <div className="hidden md:grid grid-cols-[28px_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] gap-3 items-center px-3 py-2 bg-muted/30 border-b border-border/60 text-[10px] uppercase tracking-wide text-muted-foreground">
               <input type="checkbox" checked={allOnPage} onChange={toggleAll} aria-label="Select page" className="h-3.5 w-3.5" />
               <span>User</span><span>Projects</span><span>Usage</span><span>Location · seen</span><span className="text-right pr-1">Actions</span>
@@ -2316,7 +2317,7 @@ export default function AdminPage() {
             </Button>
           </div>
 
-          <div className="rounded-xl border border-border/60 overflow-hidden">
+          <div className="surface rounded-[14px] overflow-hidden">
             <div className="px-4 py-3 border-b border-border/50 bg-muted/30 flex items-center justify-between">
               <p className="text-sm font-medium">Banned ({ipBans.length})</p>
               <Button variant="ghost" size="sm" onClick={loadIPBans} className="h-7 gap-1 text-xs"><RefreshCw className="h-3 w-3" /> Refresh</Button>
@@ -2373,7 +2374,7 @@ export default function AdminPage() {
           </div>
 
           {/* Proxy-node scanner */}
-          <div className="rounded-xl border border-border/60 p-4 space-y-3">
+          <div className="surface rounded-[14px] p-4 space-y-3">
             <div className="flex items-start justify-between gap-3 flex-wrap">
               <div className="min-w-0">
                 <p className="text-sm font-medium flex items-center gap-2">
@@ -2394,7 +2395,7 @@ export default function AdminPage() {
               <div className="rounded-lg bg-muted/30 px-3 py-2"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">New reports</p><p className="font-medium tabular-nums">{abuseScan?.scan.new_reports ?? "—"}</p></div>
               <div className="rounded-lg bg-muted/30 px-3 py-2"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Auto-suspended</p><p className="font-medium tabular-nums">{abuseScan?.scan.auto_suspended ?? "—"}</p></div>
             </div>
-            <label className="flex items-start gap-3 rounded-lg border border-border/60 px-3 py-2.5 cursor-pointer">
+            <label className="flex items-start gap-3 rounded-[10px] border border-[var(--dz-hairline)] px-3 py-2.5 cursor-pointer">
               <input type="checkbox" className="mt-0.5 h-4 w-4" checked={!!abuseScan?.auto_suspend} disabled={abuseBusy === "auto" || !abuseScan}
                 onChange={e => setAutoSuspend(e.target.checked)} />
               <span className="text-xs">
@@ -2418,13 +2419,13 @@ export default function AdminPage() {
           {abuseLoading && abuseReports.length === 0 ? (
             <div className="flex items-center justify-center py-16 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /></div>
           ) : shown.length === 0 ? (
-            <div className="rounded-xl border border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">
+            <div className="surface rounded-[14px] px-4 py-12 text-center text-sm text-muted-foreground">
               {abuseFilter === "open" ? "No open reports. 🎉" : `No ${abuseFilter} reports.`}
             </div>
           ) : (
             <div className="space-y-3">
               {shown.map((r) => (
-                <div key={r.id} className="rounded-xl border border-border/60 p-4 space-y-3">
+                <div key={r.id} className="surface rounded-[14px] p-4 space-y-3">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Badge variant="outline" className={`text-[10px] capitalize ${catColor[r.category] || catColor.other}`}>{r.category}</Badge>
                     <Badge variant="outline" className={`text-[10px] capitalize ${statusColor[r.status] || statusColor.open}`}>{r.status}</Badge>
@@ -2519,7 +2520,7 @@ export default function AdminPage() {
           </div>
 
           {docsVotes.length > 0 && (
-            <div className="rounded-xl border border-border/60">
+            <div className="surface rounded-[14px]">
               <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-2.5">
                 <span className="text-sm font-medium">Docs: “Was this page helpful?”</span>
                 <span className="text-[11px] text-muted-foreground">least helpful first · notes arrive as reports below</span>
@@ -2545,13 +2546,13 @@ export default function AdminPage() {
           {feedbackLoading && feedback.length === 0 ? (
             <div className="flex items-center justify-center py-16 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /></div>
           ) : shown.length === 0 ? (
-            <div className="rounded-xl border border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">
+            <div className="surface rounded-[14px] px-4 py-12 text-center text-sm text-muted-foreground">
               {feedbackFilter === "open" ? "No open reports. \U0001F389" : `No ${feedbackFilter} reports.`}
             </div>
           ) : (
             <div className="space-y-3">
               {shown.map((fb) => (
-                <div key={fb.id} className="rounded-xl border border-border/60 p-4 space-y-3">
+                <div key={fb.id} className="surface rounded-[14px] p-4 space-y-3">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Badge variant="outline" className={`text-[10px] capitalize ${statusColor[fb.status] || statusColor.open}`}>{fb.status}</Badge>
                     <span className="text-sm font-medium truncate max-w-[18rem]">{fb.email || fb.name || "anonymous"}</span>
@@ -2566,10 +2567,10 @@ export default function AdminPage() {
                       {fb.attachments.map((a, i) => a.type.startsWith("image/") ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <a key={i} href={a.data} target="_blank" rel="noopener" title={a.name}>
-                          <img src={a.data} alt={a.name} className="h-20 w-20 rounded-lg border border-border/60 object-cover" />
+                          <img src={a.data} alt={a.name} className="h-20 w-20 rounded-[10px] border border-[var(--dz-hairline)] object-cover" />
                         </a>
                       ) : (
-                        <a key={i} href={a.data} download={a.name || "log.txt"} className="flex items-center gap-1.5 rounded-lg border border-border/60 px-2.5 py-1.5 text-xs hover:bg-muted/40">
+                        <a key={i} href={a.data} download={a.name || "log.txt"} className="flex items-center gap-1.5 rounded-[10px] border border-[var(--dz-hairline)] px-2.5 py-1.5 text-xs hover:bg-muted/40">
                           <FileText className="h-3.5 w-3.5 text-muted-foreground" /> {a.name || "log"}
                         </a>
                       ))}
@@ -2635,7 +2636,7 @@ export default function AdminPage() {
                     { label: "Idle & awake", value: density.eligible_awake, sub: "free/local, >30m idle", accent: "text-muted-foreground" },
                   ];
                   return cards.map((c) => (
-                    <div key={c.label} className="rounded-xl border border-border/60 bg-card/40 p-4">
+                    <div key={c.label} className="surface rounded-[14px] bg-card/40 p-4">
                       <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{c.label}</p>
                       <p className={`mt-1 text-2xl font-semibold ${c.accent}`}>{c.value}</p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">{c.sub}</p>
@@ -2645,7 +2646,7 @@ export default function AdminPage() {
               </div>
 
               {/* Per-server memory: reserved vs actually used */}
-              <div className="rounded-xl border border-border/60 overflow-hidden">
+              <div className="surface rounded-[14px] overflow-hidden">
                 <div className="px-4 py-3 border-b border-border/50 bg-muted/30">
                   <p className="text-sm font-medium">Memory: reserved vs actually used</p>
                   <p className="text-[11px] text-muted-foreground">The gap (grey→green) is idle headroom the usage-aware scheduler can pack into.</p>
@@ -2680,7 +2681,7 @@ export default function AdminPage() {
               </div>
 
               {/* Sleeping projects */}
-              <div className="rounded-xl border border-border/60 overflow-hidden">
+              <div className="surface rounded-[14px] overflow-hidden">
                 <div className="px-4 py-3 border-b border-border/50 bg-muted/30 flex items-center justify-between">
                   <p className="text-sm font-medium">Currently sleeping ({density.sleeping_count})</p>
                   <p className="text-[11px] text-muted-foreground">Wakes on next request</p>
@@ -2752,7 +2753,7 @@ export default function AdminPage() {
                   { label: "Visits from AI answers", value: seo.totals.llm_referral_hits, hint: "ChatGPT, Perplexity, Claude…", color: "text-emerald-600 dark:text-emerald-400 bg-emerald-500/15" },
                   { label: "Visits from search", value: seo.totals.search_referral_hits, hint: "Google, Bing, DuckDuckGo…", color: "text-amber-600 dark:text-amber-400 bg-amber-500/15" },
                 ].map(c => (
-                  <div key={c.label} className="rounded-xl border border-border/60 p-4">
+                  <div key={c.label} className="surface rounded-[14px] p-4">
                     <div className={`inline-flex h-7 w-7 items-center justify-center rounded-lg mb-2 ${c.color}`}>
                       <TrendingUp className="h-3.5 w-3.5" />
                     </div>
@@ -2767,7 +2768,7 @@ export default function AdminPage() {
               {seo.trend.length > 1 && (() => {
                 const max = Math.max(1, ...seo.trend.map(d => Math.max(d.pageviews, d.ai_crawls + d.search_crawls)));
                 return (
-                  <div className="rounded-xl border border-border/60 p-4">
+                  <div className="surface rounded-[14px] p-4">
                     <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
                       <p className="text-xs font-semibold">Daily activity</p>
                       <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
@@ -2819,7 +2820,7 @@ export default function AdminPage() {
                   { title: "Crawlers reading our pages", rows: seo.crawlers, empty: "No crawlers recorded yet." },
                   { title: "Where human visitors come from", rows: seo.referrals, empty: "No referral traffic recorded yet." },
                 ].map(col => (
-                  <div key={col.title} className="rounded-xl border border-border/60 overflow-hidden">
+                  <div key={col.title} className="surface rounded-[14px] overflow-hidden">
                     <div className="px-3 py-2.5 border-b border-border/60 text-xs font-semibold">{col.title}</div>
                     {col.rows.length === 0 ? (
                       <p className="px-3 py-6 text-center text-xs text-muted-foreground">{col.empty}</p>
@@ -2846,7 +2847,7 @@ export default function AdminPage() {
               </div>
               {/* Scanners & scripts — excluded from everything above */}
               {(seo.probes?.length ?? 0) > 0 && (
-                <details className="rounded-xl border border-border/60 overflow-hidden group">
+                <details className="surface rounded-[14px] overflow-hidden group">
                   <summary className="flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer text-xs">
                     <span className="font-semibold">Scanners &amp; scripts <span className="font-normal text-muted-foreground">— excluded from the numbers above</span></span>
                     <span className="text-muted-foreground tabular-nums">{(seo.totals.probe_hits + seo.totals.script_hits).toLocaleString()} requests</span>
@@ -3596,7 +3597,7 @@ export default function AdminPage() {
             redeploy needed. Use <span className="font-mono text-foreground">-1</span> for unlimited.
           </p>
 
-          <div className="rounded-xl border border-border/60 p-4 flex items-center justify-between gap-4">
+          <div className="surface rounded-[14px] p-4 flex items-center justify-between gap-4">
             <div>
               <p className="text-sm font-medium">Concurrent builds (platform-wide)</p>
               <p className="text-xs text-muted-foreground">How many Docker builds run at once across all users. Keep at <span className="font-mono">1</span> on a single-core VPS so builds don&apos;t starve live apps. Raise it after moving to a bigger server.</p>
@@ -4175,7 +4176,7 @@ export default function AdminPage() {
             </p>
           </div>
 
-          <div className="space-y-4 rounded-xl border border-border/60 p-5">
+          <div className="space-y-4 surface rounded-[14px] p-5">
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-muted-foreground">API Base URL</label>
               <input value={vpnForm.base_url} onChange={e => setVpnForm(f => ({ ...f, base_url: e.target.value }))}
@@ -4243,119 +4244,114 @@ export default function AdminPage() {
       )}
 
       {tab === "ai" && (
-        <div className="max-w-2xl space-y-6">
+        <div className="space-y-5">
           <div>
-            <h3 className="text-sm font-semibold mb-1">AI Model — Builder &amp; Agent</h3>
-            <p className="text-xs text-muted-foreground">
-              The AI builder and agent talk to any OpenAI-compatible provider. Pick a provider, paste its API key,
-              and choose a model — this replaces the default DeepSeek model everywhere the AI generates or edits code.
+            <h3 className="text-[15px] font-semibold tracking-[-0.01em]">AI model</h3>
+            <p className="mt-1 max-w-3xl text-[13px] text-muted-foreground">
+              The builder and agent talk to any OpenAI-compatible provider. Pick a provider, paste its key and choose a model — it replaces the default DeepSeek model everywhere the AI writes or edits code.
             </p>
           </div>
 
-          {aiCfg?.effective && (
-            <div className="rounded-lg border border-border/60 px-3 py-2 text-xs text-muted-foreground">
-              Currently active:{" "}
-              <span className="font-medium text-foreground">{aiCfg.effective.provider}</span>
-              {" · "}<span className="font-mono">{aiCfg.effective.model}</span>
-              {aiCfg.effective.using_env_fallback && <span className="text-amber-600 dark:text-amber-400"> · using DEEPSEEK_API_KEY env fallback</span>}
-              {!aiCfg.effective.key_configured && <span className="text-red-600 dark:text-red-400"> · no API key set — AI is disabled</span>}
-            </div>
-          )}
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="space-y-5">
+              {/* Provider */}
+              <section className="surface rounded-[14px] p-5">
+                <p className="eyebrow">Provider</p>
+                <div className="mt-3 grid gap-4 md:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="text-[12.5px] font-medium text-foreground/80">Provider</label>
+                    <select value={aiForm.provider} onChange={e => applyPreset(e.target.value)} className="w-full h-9 rounded-lg border border-[var(--dz-hairline)] bg-background px-3 text-[13.5px] outline-none transition-colors focus:border-foreground/30">
+                      {(aiCfg?.presets || []).map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[12.5px] font-medium text-foreground/80">Model</label>
+                    <input value={aiForm.model} onChange={e => setAiForm(f => ({ ...f, model: e.target.value }))} placeholder="deepseek-chat" className="w-full h-9 rounded-lg border border-[var(--dz-hairline)] bg-background px-3 text-[13.5px] outline-none transition-colors focus:border-foreground/30 font-mono" />
+                  </div>
+                  <div className="space-y-1.5 md:col-span-2">
+                    <label className="text-[12.5px] font-medium text-foreground/80">API base URL</label>
+                    <input value={aiForm.base_url} onChange={e => setAiForm(f => ({ ...f, base_url: e.target.value }))} placeholder="https://api.deepseek.com" className="w-full h-9 rounded-lg border border-[var(--dz-hairline)] bg-background px-3 text-[13.5px] outline-none transition-colors focus:border-foreground/30 font-mono" />
+                    <p className="text-[12px] text-muted-foreground">The OpenAI-compatible root, without <code className="font-mono">/chat/completions</code>.</p>
+                  </div>
+                  <div className="space-y-1.5 md:col-span-2">
+                    <label className="text-[12.5px] font-medium text-foreground/80">
+                      API key {aiCfg?.api_key_set && <span className="font-normal text-emerald-600 dark:text-emerald-400">· set ({aiCfg.api_key_preview})</span>}
+                    </label>
+                    <input type="password" value={aiForm.api_key} onChange={e => setAiForm(f => ({ ...f, api_key: e.target.value }))}
+                      placeholder={aiCfg?.api_key_set ? "•••••••• (leave blank to keep current)" : (aiCfg?.presets.find(p => p.id === aiForm.provider)?.key_hint || "bearer token")}
+                      className="w-full h-9 rounded-lg border border-[var(--dz-hairline)] bg-background px-3 text-[13.5px] outline-none transition-colors focus:border-foreground/30 font-mono" />
+                  </div>
+                </div>
+              </section>
 
-          <div className="space-y-4 rounded-xl border border-border/60 p-5">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">Provider</label>
-              <select value={aiForm.provider} onChange={e => applyPreset(e.target.value)}
-                className="w-full h-9 rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-foreground/30">
-                {(aiCfg?.presets || []).map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">API Base URL</label>
-              <input value={aiForm.base_url} onChange={e => setAiForm(f => ({ ...f, base_url: e.target.value }))}
-                placeholder="https://api.deepseek.com"
-                className="w-full h-9 rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-foreground/30 font-mono" />
-              <p className="text-[11px] text-muted-foreground">The OpenAI-compatible root, without <code className="font-mono">/chat/completions</code>.</p>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">Model</label>
-              <input value={aiForm.model} onChange={e => setAiForm(f => ({ ...f, model: e.target.value }))}
-                placeholder="deepseek-chat"
-                className="w-full h-9 rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-foreground/30 font-mono" />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">
-                API Key {aiCfg?.api_key_set && <span className="text-emerald-600 dark:text-emerald-400">· currently set ({aiCfg.api_key_preview})</span>}
-              </label>
-              <input type="password" value={aiForm.api_key} onChange={e => setAiForm(f => ({ ...f, api_key: e.target.value }))}
-                placeholder={aiCfg?.api_key_set ? "•••••••• (leave blank to keep current)" : (aiCfg?.presets.find(p => p.id === aiForm.provider)?.key_hint || "bearer token")}
-                className="w-full h-9 rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-foreground/30 font-mono" />
-            </div>
-
-            {aiTest && (
-              <div className={`rounded-lg border px-3 py-2 text-xs ${aiTest.ok ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400"}`}>
-                {aiTest.msg}
-              </div>
-            )}
-
-            <div className="border-t border-border/60 pt-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-semibold">Credit metering</div>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    When ON, AI builder/agent usage spends credits (free monthly allotment → top-up wallet).
-                    When OFF, AI is unlimited for everyone. Admins are always unlimited.
+              {/* Metering */}
+              <section className="surface rounded-[14px] p-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="eyebrow">Credit metering</p>
+                    <p className="mt-2 text-[13px] text-muted-foreground">When on, builder and agent usage spends credits (free monthly allotment, then the top-up wallet). When off, AI is unlimited for everyone. Admins are always unlimited.</p>
+                  </div>
+                  <Switch checked={aiForm.credits_enabled} onCheckedChange={(v) => setAiForm(f => ({ ...f, credits_enabled: !!v }))} aria-label="Credit metering" className="mt-0.5" />
+                </div>
+                <div className="mt-4 grid gap-4 md:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="text-[12.5px] font-medium text-foreground/80">Input price <span className="font-normal text-muted-foreground">($ / 1M tokens)</span></label>
+                    <input value={aiForm.price_in_per_m} onChange={e => setAiForm(f => ({ ...f, price_in_per_m: e.target.value }))} placeholder="0.30" inputMode="decimal" className="w-full h-9 rounded-lg border border-[var(--dz-hairline)] bg-background px-3 text-[13.5px] outline-none transition-colors focus:border-foreground/30 font-mono tabular-nums" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[12.5px] font-medium text-foreground/80">Output price <span className="font-normal text-muted-foreground">($ / 1M tokens)</span></label>
+                    <input value={aiForm.price_out_per_m} onChange={e => setAiForm(f => ({ ...f, price_out_per_m: e.target.value }))} placeholder="1.20" inputMode="decimal" className="w-full h-9 rounded-lg border border-[var(--dz-hairline)] bg-background px-3 text-[13.5px] outline-none transition-colors focus:border-foreground/30 font-mono tabular-nums" />
+                  </div>
+                </div>
+                <p className="mt-2 text-[12px] text-muted-foreground">Use the model&apos;s real rates (Claude Opus ≈ 5 / 25, DeepSeek ≈ 0.30 / 1.20). 1 credit = $0.01. Blank = $0.30 / $1.20. Per-plan allotments are on the Plans tab.</p>
+                <div className="mt-4 space-y-1.5 border-t border-[var(--dz-hairline)] pt-4">
+                  <label className="text-[12.5px] font-medium text-foreground/80">Polar credits product ID <span className="font-normal text-muted-foreground">(card top-ups)</span></label>
+                  <input value={aiForm.polar_credits_product} onChange={e => setAiForm(f => ({ ...f, polar_credits_product: e.target.value }))} placeholder="prod_…" className="w-full h-9 rounded-lg border border-[var(--dz-hairline)] bg-background px-3 text-[13.5px] outline-none transition-colors focus:border-foreground/30 font-mono" />
+                  <p className="text-[12px] text-muted-foreground">
+                    One &quot;pay what you want&quot; product in Polar enables card top-ups for any amount. Blank keeps top-ups crypto-only (USDT).
+                    {aiCfg && aiCfg.card_configured === false && <span className="text-amber-600 dark:text-amber-400"> Polar isn&apos;t configured on this server.</span>}
                   </p>
                 </div>
-                <button type="button" onClick={() => setAiForm(f => ({ ...f, credits_enabled: !f.credits_enabled }))}
-                  className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${aiForm.credits_enabled ? "bg-foreground" : "bg-input"}`}>
-                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-background transition-transform ${aiForm.credits_enabled ? "translate-x-[22px]" : "translate-x-0.5"}`} />
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">Input price ($/1M tokens)</label>
-                  <input value={aiForm.price_in_per_m} onChange={e => setAiForm(f => ({ ...f, price_in_per_m: e.target.value }))}
-                    placeholder="0.30" inputMode="decimal"
-                    className="w-full h-9 rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-foreground/30 font-mono" />
+              </section>
+            </div>
+
+            {/* Status + actions */}
+            <aside className="space-y-4 xl:sticky xl:top-24">
+              <section className="surface rounded-[14px] p-5">
+                <p className="eyebrow">Currently active</p>
+                {aiCfg?.effective ? (
+                  <>
+                    <p className="mt-2.5 text-[15px] font-semibold capitalize">{aiCfg.effective.provider}</p>
+                    <p className="mt-0.5 font-mono text-[12.5px] text-muted-foreground">{aiCfg.effective.model}</p>
+                    <div className="mt-3 space-y-1.5 text-[12.5px]">
+                      {aiCfg.effective.key_configured
+                        ? <p className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400"><span className="h-1.5 w-1.5 rounded-full bg-current" /> API key configured</p>
+                        : <p className="flex items-center gap-1.5 text-red-600 dark:text-red-400"><span className="h-1.5 w-1.5 rounded-full bg-current" /> No API key — AI is disabled</p>}
+                      {aiCfg.effective.using_env_fallback && <p className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400"><span className="h-1.5 w-1.5 rounded-full bg-current" /> Using the DEEPSEEK_API_KEY env fallback</p>}
+                      <p className="flex items-center gap-1.5 text-muted-foreground"><span className="h-1.5 w-1.5 rounded-full bg-current" /> Metering {aiForm.credits_enabled ? "on" : "off"}</p>
+                    </div>
+                  </>
+                ) : <p className="mt-2.5 text-[13px] text-muted-foreground">Loading…</p>}
+              </section>
+
+              {aiTest && (
+                <div className={`rounded-[10px] border px-3 py-2.5 text-[12.5px] ${aiTest.ok ? "border-emerald-500/30 bg-emerald-500/[0.07] text-emerald-700 dark:text-emerald-300" : "border-red-500/30 bg-red-500/[0.07] text-red-700 dark:text-red-300"}`}>
+                  {aiTest.msg}
                 </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">Output price ($/1M tokens)</label>
-                  <input value={aiForm.price_out_per_m} onChange={e => setAiForm(f => ({ ...f, price_out_per_m: e.target.value }))}
-                    placeholder="1.20" inputMode="decimal"
-                    className="w-full h-9 rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-foreground/30 font-mono" />
-                </div>
+              )}
+
+              <div className="flex gap-2">
+                <Button size="sm" onClick={saveAi} disabled={aiSaving} className="flex-1">
+                  {aiSaving ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving…</> : "Save changes"}
+                </Button>
+                <Button size="sm" variant="outline" onClick={testAi} disabled={aiTesting || (!aiCfg?.api_key_set && !aiForm.api_key)} className="flex-1">
+                  {aiTesting ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Testing…</> : "Test model"}
+                </Button>
               </div>
-              <p className="text-[11px] text-muted-foreground">
-                Set these to the current model&apos;s real rates (e.g. Claude Opus ≈ 5 / 25, DeepSeek ≈ 0.30 / 1.20).
-                1 credit = $0.01 of usage. Blank = defaults ($0.30 / $1.20). Per-plan free allotments are on the Plans tab.
+              <p className="text-[12px] leading-relaxed text-muted-foreground">
+                Test sends a 1-token request with the values on this page — no need to save first. If a provider rejects JSON mode or tool calls, the builder may fail; pick another model. Anthropic works through its OpenAI-compatible endpoint.
               </p>
-
-              <div className="pt-2 space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">Polar credits product ID (card top-ups)</label>
-                <input value={aiForm.polar_credits_product} onChange={e => setAiForm(f => ({ ...f, polar_credits_product: e.target.value }))}
-                  placeholder="prod_…"
-                  className="w-full h-9 rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-foreground/30 font-mono" />
-                <p className="text-[11px] text-muted-foreground">
-                  Create ONE <span className="font-medium">&quot;pay what you want&quot;</span> product in Polar (e.g. &quot;AI Credits&quot;) and paste its ID here to
-                  enable card top-ups for any amount. Leave blank to keep top-ups crypto-only (USDT).
-                  {aiCfg && aiCfg.card_configured === false && <span className="text-amber-600 dark:text-amber-400"> Polar isn&apos;t configured on this server.</span>}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 pt-1">
-              <Button size="sm" onClick={saveAi} disabled={aiSaving}>
-                {aiSaving ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving…</> : "Save"}
-              </Button>
-              <Button size="sm" variant="outline" onClick={testAi} disabled={aiTesting || (!aiCfg?.api_key_set && !aiForm.api_key)}>
-                {aiTesting ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Testing…</> : "Test model"}
-              </Button>
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Test sends a 1-token request using the values above (no need to save first). If a provider rejects
-              JSON mode or tool calls, the builder may error — pick another model. Anthropic uses its OpenAI-compatible endpoint.
-            </p>
+            </aside>
           </div>
         </div>
       )}
@@ -4367,7 +4363,7 @@ export default function AdminPage() {
               <h3 className="text-sm font-semibold mb-1">AI Usage</h3>
               <p className="text-xs text-muted-foreground">How users consume the AI agent &amp; builder. Spend is metered in credits (1 credit = $0.01); BYOK calls run on the user&apos;s own key and aren&apos;t billed.</p>
             </div>
-            <div className="inline-flex rounded-lg border border-border/60 p-0.5">
+            <div className="inline-flex rounded-[10px] border border-[var(--dz-hairline)] p-0.5">
               {[7, 30, 90].map(d => (
                 <button key={d} onClick={() => setAiUsageDays(d)}
                   className={`px-2.5 py-1 text-xs rounded-md transition-colors ${aiUsageDays === d ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}>
@@ -4395,7 +4391,7 @@ export default function AdminPage() {
               <>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {tiles.map(t => (
-                    <div key={t.label} className="rounded-xl border border-border/60 p-4">
+                    <div key={t.label} className="surface rounded-[14px] p-4">
                       <div className="text-[11px] text-muted-foreground">{t.label}</div>
                       <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">{t.value}</div>
                       <div className="mt-0.5 text-[11px] text-muted-foreground">{t.sub}</div>
@@ -4403,7 +4399,7 @@ export default function AdminPage() {
                   ))}
                 </div>
 
-                <div className="rounded-xl border border-border/60 p-4">
+                <div className="surface rounded-[14px] p-4">
                   <div className="mb-3 text-xs font-medium">Credits per day</div>
                   {aiUsage.daily.length === 0 ? (
                     <div className="text-xs text-muted-foreground">No usage in this window.</div>
@@ -4419,7 +4415,7 @@ export default function AdminPage() {
                 </div>
 
                 <div className="grid gap-4 lg:grid-cols-2">
-                  <div className="rounded-xl border border-border/60 p-4">
+                  <div className="surface rounded-[14px] p-4">
                     <div className="mb-3 text-xs font-medium">By model</div>
                     <div className="space-y-2.5">
                       {aiUsage.by_model.map(m => (
@@ -4446,7 +4442,7 @@ export default function AdminPage() {
                     )}
                   </div>
 
-                  <div className="rounded-xl border border-border/60 p-4">
+                  <div className="surface rounded-[14px] p-4">
                     <div className="mb-3 text-xs font-medium">Top users by spend</div>
                     <div className="space-y-1">
                       {aiUsage.top_users.map(u => (
@@ -4499,7 +4495,7 @@ export default function AdminPage() {
                       { l: "Added funds", v: `$${(creditData.status.wallet/100).toFixed(2)}` },
                       { l: "Balance", v: creditData.status.unlimited ? "∞" : `$${(creditData.status.available/100).toFixed(2)}` },
                     ].map(s => (
-                      <div key={s.l} className="rounded-lg border border-border/60 p-2 text-center">
+                      <div key={s.l} className="rounded-[10px] border border-[var(--dz-hairline)] p-2 text-center">
                         <div className="text-[10px] text-muted-foreground">{s.l}</div>
                         <div className="text-lg font-semibold tracking-tight">{s.v}</div>
                       </div>
@@ -4507,7 +4503,7 @@ export default function AdminPage() {
                   </div>
                   {/* Usage analytics (last 30 days) */}
                   {creditData.usage && (creditData.usage.products.length > 0 || (creditData.usage.spent_window ?? 0) > 0) && (
-                    <div className="rounded-lg border border-border/60 p-3 space-y-3">
+                    <div className="rounded-[10px] border border-[var(--dz-hairline)] p-3 space-y-3">
                       <div className="flex items-center justify-between">
                         <div className="text-[11px] font-medium text-muted-foreground">Usage · last {creditData.usage.days}d</div>
                         <div className="text-[11px] tabular-nums text-muted-foreground">
@@ -4556,7 +4552,7 @@ export default function AdminPage() {
                   </div>
                   <div>
                     <div className="text-[11px] font-medium text-muted-foreground mb-1">History ({creditData.ledger.length})</div>
-                    <div className="max-h-56 overflow-y-auto rounded-lg border border-border/60 divide-y divide-border/40">
+                    <div className="max-h-56 overflow-y-auto rounded-[10px] border border-[var(--dz-hairline)] divide-y divide-border/40">
                       {creditData.ledger.length === 0 && <div className="px-3 py-4 text-xs text-muted-foreground text-center">No activity yet</div>}
                       {creditData.ledger.map((row, i) => (
                         <div key={i} className="flex items-center justify-between px-3 py-1.5 text-xs">
@@ -4618,7 +4614,7 @@ function KpiCard({ icon, label, value, sub, trend, color, bar, delay = 0 }: {
 function StatTile({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "warn" | "bad" }) {
   const color = tone === "warn" ? "text-amber-600 dark:text-amber-400" : tone === "bad" ? "text-red-600 dark:text-red-400" : "text-foreground";
   return (
-    <div className="rounded-lg border border-border/60 p-3">
+    <div className="rounded-[10px] border border-[var(--dz-hairline)] p-3">
       <div className="text-[11px] text-muted-foreground">{label}</div>
       <div className={`mt-0.5 text-2xl font-semibold tracking-tight ${color}`}>{value}</div>
       {sub && <div className="mt-0.5 text-[10px] text-muted-foreground">{sub}</div>}

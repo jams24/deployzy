@@ -682,3 +682,36 @@ func HTMLToText(h string) string {
 	s = reBlank.ReplaceAllString(s, "\n\n")
 	return strings.TrimSpace(s) + "\n"
 }
+
+// SubdomainChangedEmail tells a user an admin moved their project (or tunnel
+// reservation) to a new address — e.g. the old one impersonated a brand.
+func SubdomainChangedEmail(name, kind, oldHost, newHost, reason, manageURL string) string {
+	what := "project"
+	if kind == "tunnel" {
+		what = "reserved tunnel subdomain"
+	}
+	rows := [][2]string{{"Old address", esc(oldHost)}}
+	if newHost != "" {
+		rows = append(rows, [2]string{"New address", esc(newHost)})
+	}
+	if reason != "" {
+		rows = append(rows, [2]string{"Reason", esc(reason)})
+	}
+	intro := "we changed the address of your " + what + "."
+	if newHost == "" {
+		intro = "we released your " + what + " " + strong(esc(oldHost)) + "."
+	}
+	card := pill("Address changed", "amber") +
+		h1("Your "+what+" has a new address") +
+		para(greeting(name)+" "+intro+" The old name is reserved and can’t be used on Deployzy.") +
+		details(rows)
+	if newHost != "" && kind != "tunnel" {
+		card += para("Your app keeps running — nothing to redeploy. Update any links, webhooks or environment variables that point at the old address. You can pick a different name in the project’s settings.")
+	} else {
+		card += para("Start your tunnel with a different subdomain next time.")
+	}
+	card += para(`Questions? Reply to this email or write to <a href="mailto:support@deployzy.com" style="color:`+cBrand+`;">support@deployzy.com</a>.`) +
+		button("Open dashboard", manageURL)
+	return layout("The address of your "+what+" on Deployzy changed.", card,
+		"You're receiving this because a Deployzy admin changed an address on your account.")
+}
