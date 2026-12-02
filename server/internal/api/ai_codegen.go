@@ -641,7 +641,11 @@ func (s *Server) deployWithRepair(project *db.Project, files map[string]string, 
 		if round < maxRepairRounds && key != "" && s.preflightEnabled(ctx) {
 			pf := s.runPreflight(ctx, project, files)
 			if !pf.Passed && !pf.Inconclusive {
-				s.db.AddDeployLog(ctx, project.ID, fmt.Sprintf("🧪 Sandbox test failed: %s — AI is fixing the code before deploying (attempt %d/%d)…", pf.Summary, round+1, maxRepairRounds), "build")
+				why := pf.Summary
+				if h := deploy.ErrorHint(pf.Log); h != "" {
+					why += ": " + strings.ReplaceAll(h, " — ", " - ")
+				}
+				s.db.AddDeployLog(ctx, project.ID, fmt.Sprintf("🧪 Sandbox test failed: %s — AI is fixing the code before deploying (attempt %d/%d)…", why, round+1, maxRepairRounds), "build")
 				logs := fmt.Sprintf("PRE-DEPLOY SANDBOX TEST FAILED at the %s step: %s\n(The app was installed, built and started in a clean container with PORT set, then GET / was requested.)\n\n%s", pf.Stage, pf.Summary, pf.Log)
 				if !s.applyRepair(ctx, project, key, prompt, &files, logs) {
 					return
@@ -723,7 +727,8 @@ func (s *Server) runPreflight(ctx context.Context, project *db.Project, files ma
 		s.db.AddDeployLog(ctx, project.ID, "🧪 "+strings.ToUpper(res.Summary[:1])+res.Summary[1:]+" — deploying anyway.", "build")
 	}
 	s.log.Info().Str("project", project.ID).Bool("passed", res.Passed).Bool("inconclusive", res.Inconclusive).
-		Str("stage", res.Stage).Str("summary", res.Summary).Dur("took", res.Duration).Msg("codegen preflight")
+		Str("stage", res.Stage).Str("summary", res.Summary).Dur("took", res.Duration).
+		Str("log_tail", tailString(res.Log, 1500)).Msg("codegen preflight")
 	return res
 }
 

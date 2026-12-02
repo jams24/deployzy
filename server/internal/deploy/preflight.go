@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -46,6 +47,10 @@ type preflightPlan struct {
 	image, workdir, start string
 	port                  int
 	install, build        string
+	// serves: the Dockerfile EXPOSEs a port, i.e. it's an HTTP app. Bots and
+	// workers aren't started here — with the user's real tokens that would run
+	// them twice (a second Telegram poller, a duplicate trade, a sent email).
+	serves bool
 }
 
 func planPreflight(language string, files map[string]string) preflightPlan {
@@ -55,9 +60,18 @@ func planPreflight(language string, files map[string]string) preflightPlan {
 		p.image = m[1] // first stage = the builder, which has the toolchain
 	}
 	if m := dfExposeRe.FindStringSubmatch(df); m != nil {
+		p.serves = true
 		if n, _ := strconv.Atoi(m[1]); n > 0 && n < 65536 {
 			p.port = n
 		}
+	}
+	// An app that reads $PORT is a server even if the Dockerfile forgot
+	// EXPOSE — but a bot is never started, whatever it reads.
+	if !p.serves && readsPortRe.MatchString(sourceText(files)) {
+		p.serves = true
+	}
+	if botLibRe.MatchString(sourceText(files)) {
+		p.serves = false
 	}
 	if ms := dfWorkRe.FindAllStringSubmatch(df, -1); len(ms) > 0 {
 		p.workdir = ms[0][1]
@@ -80,7 +94,10 @@ func planPreflight(language string, files map[string]string) preflightPlan {
 		if p.image == "" {
 			p.image = "node:20-slim"
 		}
-		p.install = "npm install --no-audit --no-fund --loglevel=error"
+		// --include=dev: the build needs devDependencies (tsc, vite…) even if
+		// the project's env sets NODE_ENV=production, same as a Dockerfile
+		// that sets NODE_ENV only after RUN npm run build.
+		p.install = "npm install --include=dev --no-audit --no-fund --loglevel=error"
 		var pkg struct {
 			Scripts map[string]string `json:"scripts"`
 		}
@@ -99,6 +116,28 @@ func planPreflight(language string, files map[string]string) preflightPlan {
 		}
 	}
 	return p
+}
+
+var (
+	readsPortRe = regexp.MustCompile(`process\.env\.PORT|process\.env\[["']PORT["']\]|environ(\.get)?\(\s*["']PORT["']|environ\[\s*["']PORT["']|getenv\(\s*["']PORT["']`)
+	// Telegram/Discord libraries (JS + Python): running a second copy with the
+	// user's real token would double-poll or double-send.
+	botLibRe = regexp.MustCompile(`["'](telegraf|grammy|node-telegram-bot-api|discord\.js|python-telegram-bot|aiogram|pyTelegramBotAPI|discord\.py|nextcord|disnake)["']|(?m)^\s*(from|import)\s+(telegram|aiogram|telebot|discord|nextcord|disnake)\b|(?m)^\s*(python-telegram-bot|aiogram|pyTelegramBotAPI|discord\.py|nextcord|disnake)\b`)
+)
+
+// sourceText joins the files that can say what the app is (code + manifests).
+func sourceText(files map[string]string) string {
+	var b strings.Builder
+	for path, c := range files {
+		switch strings.ToLower(filepath.Ext(path)) {
+		case ".js", ".mjs", ".cjs", ".ts", ".mts", ".py", ".json", ".txt", ".toml":
+			if len(c) <= 200_000 {
+				b.WriteString(c)
+				b.WriteByte('\n')
+			}
+		}
+	}
+	return b.String()
 }
 
 // cmdToShell turns CMD ["a","b"] or CMD a b into a shell command.
@@ -158,7 +197,7 @@ func (e *Engine) preflight(ctx context.Context, language string, files map[strin
 		"--memory", "1536m", "--cpus", "1", "--cpu-shares", "512", "--pids-limit", "512",
 		"--security-opt", "no-new-privileges=true", "--cap-drop", "NET_RAW",
 		"--label", "deployzy.preflight=1", "--workdir", plan.workdir,
-		"-e", "PORT=" + strconv.Itoa(plan.port), "-e", "HOST=0.0.0.0", "-e", "NODE_ENV=production",
+		"-e", "PORT=" + strconv.Itoa(plan.port), "-e", "HOST=0.0.0.0",
 		"-e", "NEXT_TELEMETRY_DISABLED=1", "-e", "PYTHONUNBUFFERED=1",
 	}
 	for k, v := range env {
@@ -232,9 +271,15 @@ func (e *Engine) preflight(ctx context.Context, language string, files map[strin
 		}
 	}
 
+	if !plan.serves {
+		return PreflightResult{Passed: true, Summary: "dependencies installed and the build passed (not started: no HTTP port, so it runs only in the real deploy)"}
+	}
+
 	// Start the app in the background; record its exit code if it dies.
 	logf("🧪 Starting the app on port " + strconv.Itoa(plan.port) + "…")
-	runCmd := "cd " + shellQuote(plan.workdir) + " && (" + plan.start + ") > /tmp/pf-app.log 2>&1; echo $? > /tmp/pf-app.exit"
+	// NODE_ENV=production only for the running app (never for install/build,
+	// where it would drop devDependencies like tsc); the project's own value wins.
+	runCmd := "cd " + shellQuote(plan.workdir) + " && export NODE_ENV=${NODE_ENV:-production} && (" + plan.start + ") > /tmp/pf-app.log 2>&1; echo $? > /tmp/pf-app.exit"
 	if o, err := runner.Run(ctx, "docker", "exec", "-d", name, "sh", "-c", runCmd); err != nil {
 		return inconclusive("sandbox test skipped (couldn't exec: " + firstLine(string(o)) + ")")
 	}
@@ -365,6 +410,42 @@ func registryTrouble(o string) bool {
 		}
 	}
 	return false
+}
+
+// ErrorHint picks the most telling line from a failure log ("src/index.ts(4,8):
+// error TS2307: Cannot find module 'cors'"), so the user sees WHY in the build
+// log, not just "build failed". Empty when nothing looks like an error.
+func ErrorHint(log string) string {
+	lines := strings.Split(log, "\n")
+	pick := func(match func(string) bool) string {
+		for _, l := range lines {
+			l = strings.TrimSpace(l)
+			if l != "" && match(l) {
+				if len(l) > 180 {
+					l = l[:177] + "…"
+				}
+				return l
+			}
+		}
+		return ""
+	}
+	strong := []string{"error TS", "SyntaxError", "ModuleNotFoundError", "ImportError", "Cannot find module",
+		"ERR_MODULE_NOT_FOUND", "TypeError", "ReferenceError", "NameError", "AttributeError", "No matching distribution",
+		"ERESOLVE", "E404", "npm ERR! code", "npm error code"}
+	if h := pick(func(l string) bool {
+		for _, k := range strong {
+			if strings.Contains(l, k) {
+				return true
+			}
+		}
+		return false
+	}); h != "" {
+		return h
+	}
+	return pick(func(l string) bool {
+		ll := strings.ToLower(l)
+		return strings.Contains(ll, "error") && !strings.HasPrefix(ll, "npm warn") && !strings.Contains(ll, "0 errors")
+	})
 }
 
 func firstLine(s string) string {
