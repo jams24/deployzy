@@ -24,17 +24,22 @@ type Sandbox struct {
 	Error          string     `json:"error"`
 	LastActiveAt   time.Time  `json:"last_active_at"`
 	ExpiresAt      *time.Time `json:"expires_at"`
+	PreviewToken   string     `json:"-"`
+	DeployedProjectID string  `json:"deployed_project_id"`
+	PreviewURL     string     `json:"preview_url,omitempty"` // template with {port}; filled by the API
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
 const sandboxCols = `id, user_id, name, image, status, container_id, worker_server_id,
-	memory_mb, cpu_limit, persist, COALESCE(error, ''), last_active_at, expires_at, created_at, updated_at`
+	memory_mb, cpu_limit, persist, COALESCE(error, ''), last_active_at, expires_at, created_at, updated_at,
+	COALESCE(preview_token, ''), COALESCE(deployed_project_id::text, '')`
 
 func scanSandbox(row pgx.Row) (*Sandbox, error) {
 	var s Sandbox
 	err := row.Scan(&s.ID, &s.UserID, &s.Name, &s.Image, &s.Status, &s.ContainerID, &s.WorkerServerID,
-		&s.MemoryMB, &s.CPULimit, &s.Persist, &s.Error, &s.LastActiveAt, &s.ExpiresAt, &s.CreatedAt, &s.UpdatedAt)
+		&s.MemoryMB, &s.CPULimit, &s.Persist, &s.Error, &s.LastActiveAt, &s.ExpiresAt, &s.CreatedAt, &s.UpdatedAt,
+		&s.PreviewToken, &s.DeployedProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -255,4 +260,25 @@ func (d *DB) ListPlanRevokedSandboxes(ctx context.Context) ([]*Sandbox, error) {
 		out = append(out, s)
 	}
 	return out, rows.Err()
+}
+
+// EnsureSandboxPreviewToken returns the sandbox's preview token, minting a
+// random one on first use (sandboxes created before previews existed).
+func (d *DB) EnsureSandboxPreviewToken(ctx context.Context, id, token string) (string, error) {
+	var out string
+	err := d.Pool.QueryRow(ctx,
+		`UPDATE sandboxes SET preview_token = COALESCE(preview_token, $2) WHERE id = $1 RETURNING preview_token`,
+		id, token).Scan(&out)
+	return out, err
+}
+
+// GetSandboxByPreviewToken resolves a preview hostname's token.
+func (d *DB) GetSandboxByPreviewToken(ctx context.Context, token string) (*Sandbox, error) {
+	return scanSandbox(d.Pool.QueryRow(ctx, `SELECT `+sandboxCols+` FROM sandboxes WHERE preview_token = $1`, token))
+}
+
+// SetSandboxDeployedProject links a sandbox to the project it was deployed as.
+func (d *DB) SetSandboxDeployedProject(ctx context.Context, id, projectID string) error {
+	_, err := d.Pool.Exec(ctx, `UPDATE sandboxes SET deployed_project_id = $2::uuid, updated_at = now() WHERE id = $1`, id, projectID)
+	return err
 }

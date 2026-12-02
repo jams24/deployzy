@@ -30,6 +30,9 @@ func (s *Server) handleListSandboxes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to list sandboxes")
 		return
 	}
+	for _, sb := range list {
+		s.withPreview(r.Context(), sb)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"sandboxes": list,
 		"images":    deploy.SandboxImages,
@@ -107,6 +110,7 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		}
 	}(sb.ID)
 
+	s.withPreview(r.Context(), sb)
 	writeJSON(w, http.StatusCreated, map[string]any{"sandbox": sb})
 }
 
@@ -137,6 +141,7 @@ func (s *Server) handleGetSandbox(w http.ResponseWriter, r *http.Request) {
 	if sb == nil {
 		return
 	}
+	s.withPreview(r.Context(), sb)
 	writeJSON(w, http.StatusOK, map[string]any{"sandbox": sb})
 }
 
@@ -146,6 +151,7 @@ func (s *Server) handleStopSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.deployer != nil {
+		s.deployer.ForgetSandboxIP(sb.ID)
 		if err := s.deployer.StopSandbox(r.Context(), sb); err != nil {
 			s.log.Warn().Err(err).Str("sandbox", sb.ID).Msg("stop sandbox failed")
 		}
@@ -175,6 +181,7 @@ func (s *Server) handleStartSandbox(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "deploy engine unavailable")
 		return
 	}
+	s.deployer.ForgetSandboxIP(sb.ID)
 	if err := s.deployer.StartSandbox(r.Context(), sb); err != nil {
 		writeError(w, http.StatusBadGateway, "failed to start sandbox: "+err.Error())
 		return

@@ -70,6 +70,10 @@ func MatchBlockedRule(sub string, rules []BlockedName) string {
 	if reservedSystemSubdomains[sub] {
 		return sub
 	}
+	// sbx-<token>-<port> hostnames are sandbox previews.
+	if strings.HasPrefix(sub, "sbx-") || sub == "sbx" {
+		return "sbx-*"
+	}
 	norm := NormalizeName(sub)
 	for _, r := range rules {
 		switch r.Match {

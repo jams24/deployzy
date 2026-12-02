@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowsClockwiseIcon, CircleNotchIcon, CubeIcon, LockKeyIcon, PlayIcon, PlusIcon,
-  SparkleIcon, StopIcon, TerminalWindowIcon, TrashIcon, XIcon,
+  ArrowSquareOutIcon, ArrowsClockwiseIcon, CircleNotchIcon, CubeIcon, GlobeHemisphereWestIcon, LockKeyIcon, PlayIcon, PlusIcon,
+  RocketLaunchIcon, SparkleIcon, StopIcon, TerminalWindowIcon, TrashIcon, WarningIcon, XIcon,
 } from "@phosphor-icons/react";
 import { EmptyState, IconTile, PageHeader, StatusPill } from "@/components/dashboard/kit";
 import { TerminalModal } from "@/components/terminal-modal";
@@ -22,6 +22,8 @@ interface Sandbox {
   error: string;
   expires_at: string | null;
   created_at: string;
+  preview_url?: string; // https://sbx-<token>-{port}.deployzy.app
+  deployed_project_id?: string;
 }
 interface SandboxImage { id: string; label: string; image: string; }
 interface MyLimits {
@@ -61,6 +63,7 @@ export default function SandboxesPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Sandbox | null>(null);
   const [shell, setShell] = useState<Sandbox | null>(null);
+  const [deployTarget, setDeployTarget] = useState<Sandbox | null>(null);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const headers = () => {
@@ -143,7 +146,7 @@ export default function SandboxesPage() {
       <PageHeader
         className="mb-7 animate-fade-in-up"
         title="Sandboxes"
-        description="Spin up an isolated container from a base image and get a shell — run scripts, test code, poke at a REPL. Auto-stops when idle."
+        description="An isolated container with a shell. Run code, open a live preview of any port, and deploy /workspace as a project in one click. Auto-stops when idle."
         actions={
           <>
             <button type="button" onClick={load} title="Refresh" aria-label="Refresh"
@@ -212,6 +215,7 @@ export default function SandboxesPage() {
                   )}
                 </div>
               </div>
+              {s.status === "running" && !gated && s.preview_url && <PreviewPorts sandbox={s} />}
               <div className="flex items-center gap-2">
                 {gated && (s.status === "running" || s.status === "stopped") ? (
                   <Link href="/billing" className="pill pill-xs">
@@ -222,14 +226,24 @@ export default function SandboxesPage() {
                     <button onClick={() => setShell(s)} className="pill pill-ink pill-xs">
                       <TerminalWindowIcon className="h-3.5 w-3.5" /> Shell
                     </button>
+                    <button onClick={() => setDeployTarget(s)} className="pill pill-xs" title="Deploy /workspace as a project">
+                      <RocketLaunchIcon className="h-3.5 w-3.5" /> Deploy
+                    </button>
                     <button disabled={busyId === s.id} onClick={() => action(s.id, "stop")} className="pill pill-xs disabled:opacity-40">
                       <StopIcon className="h-3.5 w-3.5" /> Stop
                     </button>
                   </>
                 ) : s.status === "stopped" ? (
-                  <button disabled={busyId === s.id} onClick={() => action(s.id, "start")} className="pill pill-ink pill-xs disabled:opacity-40">
-                    {busyId === s.id ? <CircleNotchIcon className="h-3.5 w-3.5 animate-spin" /> : <PlayIcon className="h-3.5 w-3.5" />} Start
-                  </button>
+                  <>
+                    <button disabled={busyId === s.id} onClick={() => action(s.id, "start")} className="pill pill-ink pill-xs disabled:opacity-40">
+                      {busyId === s.id ? <CircleNotchIcon className="h-3.5 w-3.5 animate-spin" /> : <PlayIcon className="h-3.5 w-3.5" />} Start
+                    </button>
+                    {s.persist && (
+                      <button onClick={() => setDeployTarget(s)} className="pill pill-xs" title="Deploy /workspace as a project">
+                        <RocketLaunchIcon className="h-3.5 w-3.5" /> Deploy
+                      </button>
+                    )}
+                  </>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground">
                     <CircleNotchIcon className="h-3.5 w-3.5 animate-spin" /> {s.status}
@@ -269,7 +283,7 @@ export default function SandboxesPage() {
             </div>
             <label className="mb-4 flex cursor-pointer items-center gap-2 text-[13px]">
               <input type="checkbox" checked={persist} onChange={(e) => setPersist(e.target.checked)} className="accent-[var(--dz-green-strong)]" />
-              Keep a persistent <code className="rounded bg-foreground/[0.06] px-1">/workspace</code> volume
+              Keep a persistent <code className="rounded bg-foreground/[0.06] px-1">/workspace</code> volume <span className="text-muted-foreground">(survives stop/start)</span>
             </label>
             {createErr && <div className="mb-3 rounded-[10px] bg-rose-500/10 px-3 py-2 text-[12.5px] text-rose-500">{createErr}</div>}
             <button onClick={create} disabled={creating} className="pill pill-ink w-full justify-center disabled:opacity-50">
@@ -286,7 +300,7 @@ export default function SandboxesPage() {
             <h2 className="mb-1 text-[16px] font-semibold">Delete sandbox</h2>
             <p className="mb-4 text-[13px] text-muted-foreground">
               Permanently remove <span className="font-medium text-foreground">{deleteTarget.name}</span>
-              {deleteTarget.persist ? " and its /workspace volume" : ""}. This can't be undone.
+              {deleteTarget.persist ? " and its /workspace volume" : ""}. This can’t be undone.
             </p>
             <div className="flex gap-2">
               <button onClick={() => setDeleteTarget(null)} className="pill pill-xs flex-1 justify-center">Cancel</button>
@@ -299,6 +313,10 @@ export default function SandboxesPage() {
         </div>
       )}
 
+      {deployTarget && (
+        <DeployModal sandbox={deployTarget} onClose={() => setDeployTarget(null)} onDone={load} />
+      )}
+
       {shell && (
         <TerminalModal
           projectId={shell.id}
@@ -307,6 +325,150 @@ export default function SandboxesPage() {
           onClose={() => setShell(null)}
         />
       )}
+    </div>
+  );
+}
+
+const authHeaders = () => ({
+  Authorization: `Bearer ${typeof window !== "undefined" ? localStorage.getItem("sm_token") : ""}`,
+  "Content-Type": "application/json",
+});
+
+// Live preview links for whatever the sandbox is serving. Polls the ports the
+// sandbox listens on; any port can also be opened by hand.
+function PreviewPorts({ sandbox }: { sandbox: Sandbox }) {
+  const [ports, setPorts] = useState<number[]>([]);
+  const [loopback, setLoopback] = useState<number[]>([]);
+  const [manual, setManual] = useState("");
+  const url = (p: number | string) => (sandbox.preview_url || "").replace("{port}", String(p));
+
+  useEffect(() => {
+    let stop = false;
+    let t: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      try {
+        const r = await fetch(`${API}/api/v1/sandboxes/${sandbox.id}/ports`, { headers: authHeaders() });
+        if (r.ok && !stop) {
+          const d = await r.json();
+          setPorts(d.ports || []);
+          setLoopback(d.loopback || []);
+        }
+      } catch { /* ignore */ }
+      if (!stop) t = setTimeout(tick, document.visibilityState === "visible" ? 6000 : 20000);
+    };
+    tick();
+    return () => { stop = true; clearTimeout(t); };
+  }, [sandbox.id]);
+
+  const manualPort = Number(manual);
+  const manualOk = Number.isInteger(manualPort) && manualPort > 0 && manualPort < 65536;
+
+  return (
+    <div className="rounded-[12px] border border-[var(--dz-hairline)] bg-foreground/[0.02] px-3 py-2.5 dark:bg-white/[0.02]">
+      <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-muted-foreground">
+        <GlobeHemisphereWestIcon className="h-3.5 w-3.5" /> Preview
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        {ports.length === 0 && (
+          <span className="text-[12px] text-muted-foreground">Start a server on <span className="font-mono">0.0.0.0</span> and it shows up here.</span>
+        )}
+        {ports.map((p) => (
+          <a key={p} href={url(p)} target="_blank" rel="noopener noreferrer"
+            className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--dz-hairline)] bg-background px-2.5 text-[12px] font-medium transition-colors hover:border-foreground/25">
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--dz-live)]" />
+            <span className="font-mono">:{p}</span>
+            <ArrowSquareOutIcon className="h-3 w-3 text-muted-foreground" />
+          </a>
+        ))}
+        <span className="ml-auto inline-flex items-center gap-1">
+          <input value={manual} onChange={(e) => setManual(e.target.value.replace(/\D/g, "").slice(0, 5))} placeholder="port"
+            className="h-7 w-16 rounded-full border border-[var(--dz-hairline)] bg-background px-2.5 font-mono text-[12px] outline-none focus:border-foreground/30" />
+          <a href={manualOk ? url(manualPort) : undefined} target="_blank" rel="noopener noreferrer" aria-disabled={!manualOk}
+            className={`inline-flex h-7 items-center rounded-full px-2.5 text-[12px] font-medium ${manualOk ? "bg-foreground text-background" : "pointer-events-none bg-foreground/10 text-muted-foreground"}`}>
+            Open
+          </a>
+        </span>
+      </div>
+      {loopback.length > 0 && (
+        <p className="mt-1.5 flex items-start gap-1.5 text-[11.5px] text-amber-600 dark:text-amber-400">
+          <WarningIcon className="mt-px h-3.5 w-3.5 shrink-0" />
+          <span>Port{loopback.length > 1 ? "s" : ""} {loopback.join(", ")} only listen{loopback.length > 1 ? "" : "s"} on localhost, so previews can&rsquo;t reach {loopback.length > 1 ? "them" : "it"}. Bind to <span className="font-mono">0.0.0.0</span> (e.g. <span className="font-mono">--host 0.0.0.0</span>).</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+// "Deploy this sandbox": packs /workspace and deploys it as a project. The
+// first deploy creates a project; later ones update it.
+function DeployModal({ sandbox, onClose, onDone }: { sandbox: Sandbox; onClose: () => void; onDone: () => void }) {
+  const linked = !!sandbox.deployed_project_id;
+  const [name, setName] = useState(sandbox.name);
+  const [asNew, setAsNew] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [res, setRes] = useState<{ project_id: string; url: string; subdomain: string; created: boolean; files: number } | null>(null);
+
+  async function go() {
+    setBusy(true); setErr("");
+    try {
+      const r = await fetch(`${API}/api/v1/sandboxes/${sandbox.id}/deploy`, {
+        method: "POST", headers: authHeaders(), body: JSON.stringify({ name: name.trim(), new: asNew }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { setErr(d.error || "Deploy failed"); return; }
+      setRes(d);
+      onDone();
+    } catch { setErr("Network error"); } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onMouseDown={onClose}>
+      <div className="w-full max-w-md rounded-[16px] border border-[var(--dz-hairline)] bg-card p-5 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="mb-1 flex items-center justify-between">
+          <h2 className="text-[16px] font-semibold">{res ? "Deploying" : "Deploy this sandbox"}</h2>
+          <button onClick={onClose} className="text-muted-foreground hover:text-foreground"><XIcon className="h-4 w-4" /></button>
+        </div>
+        {res ? (
+          <>
+            <p className="text-[13px] text-muted-foreground">
+              Packed {res.files} file{res.files === 1 ? "" : "s"} from <span className="font-mono">/workspace</span> and {res.created ? "created" : "updated"} <span className="font-medium text-foreground">{res.subdomain}</span>. The build takes a minute or two.
+            </p>
+            <div className="mt-3 rounded-[10px] border border-[var(--dz-hairline)] px-3 py-2 font-mono text-[12.5px]">{res.url.replace(/^https?:\/\//, "")}</div>
+            <div className="mt-4 flex gap-2">
+              <Link href={`/projects/${res.project_id}`} className="pill pill-ink pill-xs flex-1 justify-center">Watch the build</Link>
+              <a href={res.url} target="_blank" rel="noopener noreferrer" className="pill pill-xs flex-1 justify-center">Open site <ArrowSquareOutIcon className="h-3.5 w-3.5" /></a>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="mb-4 text-[13px] text-muted-foreground">
+              Packs everything in <span className="font-mono">/workspace</span> (skipping <span className="font-mono">node_modules</span>, <span className="font-mono">.git</span>, virtualenvs and caches) and deploys it. The framework is detected automatically, or your Dockerfile is used if there is one.
+            </p>
+            {linked && !asNew ? (
+              <p className="mb-3 rounded-[10px] bg-foreground/[0.04] px-3 py-2 text-[12.5px] dark:bg-white/[0.05]">
+                Updates the project you deployed from this sandbox before.
+              </p>
+            ) : (
+              <>
+                <label className="mb-1 block text-[12px] font-medium text-muted-foreground">Project name</label>
+                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60}
+                  className="mb-3 w-full rounded-[10px] border border-[var(--dz-hairline)] bg-background px-3 py-2 text-[14px] focus:border-brand/50 focus:outline-none" />
+              </>
+            )}
+            {linked && (
+              <label className="mb-3 flex cursor-pointer items-center gap-2 text-[13px]">
+                <input type="checkbox" checked={asNew} onChange={(e) => setAsNew(e.target.checked)} className="accent-[var(--dz-green-strong)]" />
+                Deploy as a new project instead
+              </label>
+            )}
+            {err && <div className="mb-3 rounded-[10px] bg-rose-500/10 px-3 py-2 text-[12.5px] text-rose-500">{err}</div>}
+            <button onClick={go} disabled={busy} className="pill pill-ink w-full justify-center disabled:opacity-50">
+              {busy ? <><CircleNotchIcon className="h-4 w-4 animate-spin" /> Packing files…</> : <><RocketLaunchIcon className="h-4 w-4" /> {linked && !asNew ? "Redeploy" : "Deploy"}</>}
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

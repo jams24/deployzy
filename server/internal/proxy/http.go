@@ -74,6 +74,11 @@ type IPBanChecker interface {
 
 // BandwidthGate is optionally implemented by the project provider to stop
 // serving projects whose owner has used their plan's monthly bandwidth.
+// SandboxPreviewer resolves sandbox preview hostnames to "ip:port".
+type SandboxPreviewer interface {
+	SandboxPreviewTarget(host string) (target string, ok bool, reason string)
+}
+
 type BandwidthGate interface {
 	IsBandwidthBlocked(projectID string) bool
 }
@@ -180,6 +185,15 @@ func (p *HTTPProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		target := "https://" + strings.TrimPrefix(hostname, "www.") + r.URL.RequestURI()
 		http.Redirect(w, r, target, http.StatusMovedPermanently)
 		return
+	}
+
+	// Sandbox previews (sbx-<token>-<port>.<app domain>) — the sbx- prefix is
+	// reserved, so no tunnel or project can ever own one of these labels.
+	if strings.HasPrefix(hostname, "sbx-") {
+		if sp, ok := p.projects.(SandboxPreviewer); ok {
+			p.proxyToSandbox(w, r, sp, hostname)
+			return
+		}
 	}
 
 	tun := p.registry.LookupByHost(hostname)
@@ -926,4 +940,52 @@ func HealthHandler(startTime time.Time) http.HandlerFunc {
 		fmt.Fprintf(w, `{"status":"ok","uptime":"%s","version":"%s"}`,
 			time.Since(startTime).Round(time.Second), proto.Version)
 	}
+}
+
+// proxyToSandbox serves a sandbox preview: the port inside a running sandbox,
+// reached over the docker bridge (nothing is published on the host).
+func (p *HTTPProxy) proxyToSandbox(w http.ResponseWriter, r *http.Request, sp SandboxPreviewer, host string) {
+	target, ok, reason := sp.SandboxPreviewTarget(host)
+	if !ok {
+		switch reason {
+		case "stopped":
+			writeErrorPage(w, http.StatusServiceUnavailable, errorPageData{
+				Code: "503", Title: "Sandbox stopped", BadgeText: "Stopped", DotColor: "#f59e0b",
+				Heading: "This sandbox isn't running",
+				Body:    "Previews only work while the sandbox is running. Start it again from the Sandboxes page.",
+				Host:    host, Reason: "sandbox_stopped", DashURL: "https://app.deployzy.com/sandboxes",
+			})
+		default:
+			writeErrorPage(w, http.StatusNotFound, errorPageData{
+				Code: "404", Title: "Not Found", BadgeText: "No preview", DotColor: "#6b7280",
+				Heading: "No sandbox preview here",
+				Body:    "This preview link doesn't match a sandbox — it may have been deleted.",
+				Host:    host, Reason: "sandbox_not_found", DashURL: "https://app.deployzy.com/sandboxes",
+			})
+		}
+		return
+	}
+	port := target[strings.LastIndex(target, ":")+1:]
+	rp := &httputil.ReverseProxy{
+		Director: func(req *http.Request) {
+			req.URL.Scheme = "http"
+			req.URL.Host = target
+			req.Host = r.Host
+		},
+		ModifyResponse: func(resp *http.Response) error {
+			// Throwaway dev servers: never index, never cache at the edge.
+			resp.Header.Set("X-Robots-Tag", "noindex, nofollow")
+			resp.Header.Set("Cache-Control", "no-store")
+			return nil
+		},
+		ErrorHandler: func(rw http.ResponseWriter, req *http.Request, err error) {
+			writeErrorPage(rw, http.StatusBadGateway, errorPageData{
+				Code: "502", Title: "Nothing listening", BadgeText: "Port " + port, DotColor: "#ef4444",
+				Heading: "Nothing is listening on port " + port,
+				Body:    "Start a server inside the sandbox on port " + port + " and bind it to 0.0.0.0 (not localhost), then refresh.",
+				Host:    host, Reason: "sandbox_port_closed", DashURL: "https://app.deployzy.com/sandboxes",
+			})
+		},
+	}
+	rp.ServeHTTP(w, r)
 }

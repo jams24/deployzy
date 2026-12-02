@@ -371,6 +371,8 @@ func NewRouter(database *db.DB, jwtMgr *auth.JWTManager, registry *tunnel.Regist
 			r.With(deployScope).Post("/sandboxes/{sandboxId}/stop", s.handleStopSandbox)
 			r.With(deployScope).Post("/sandboxes/{sandboxId}/start", s.handleStartSandbox)
 			r.With(deployScope).Delete("/sandboxes/{sandboxId}", s.handleDeleteSandbox)
+			r.Get("/sandboxes/{sandboxId}/ports", s.handleSandboxPorts)
+			r.With(deployScope, s.requireVerifiedEmail).Post("/sandboxes/{sandboxId}/deploy", s.handleDeploySandbox)
 
 			// Database migration (bring your own DB) — premium-gated in the handler
 			r.With(deployScope).Post("/migrations", s.handleCreateMigration)
