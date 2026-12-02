@@ -6,6 +6,7 @@
 // people who dismissed the previous one).
 
 import { useEffect, useState } from "react";
+import { AdminSectionHeader } from "@/components/admin/dash-kit";
 import {
   Megaphone, Loader2, Check, ArrowUpRight, X,
   Info, CheckCircle2, AlertTriangle, AlertOctagon, type LucideIcon,
@@ -90,15 +91,12 @@ export function AnnouncementAdmin() {
   const PreviewIcon = s.Icon;
 
   return (
-    <div className="max-w-2xl space-y-6">
-      <div>
-        <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold">
-          <Megaphone className="h-4 w-4" /> Announcement Banner
-        </h3>
-        <p className="text-xs text-muted-foreground">
-          A full-width bar shown across the dashboard. Saving re-shows it to everyone — even people who dismissed the previous one.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <AdminSectionHeader
+        icon={Megaphone}
+        title="Announcement Banner"
+        description="A full-width bar shown across the dashboard. Saving re-shows it to everyone — even people who dismissed the previous one."
+      />
 
       {a.message.trim() && (
         <div>

@@ -145,3 +145,30 @@ export function DashMotion() {
         @media (prefers-reduced-motion: reduce) { .ov-rise, .ov-draw, .ov-fade, .ov-grow, .ov-grow-y, .ov-ring { animation: none !important } }
       `}</style>;
 }
+
+/**
+ * The header every admin section uses: title + one-line description on the
+ * left, actions on the right, all on one row (stacks on phones). Sections use
+ * the full content width, so every tab lines up with the next.
+ */
+export function AdminSectionHeader({
+  icon: Icon, title, description, actions,
+}: {
+  icon?: React.ComponentType<{ className?: string }>;
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold leading-tight">
+          {Icon && <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />}
+          {title}
+        </h2>
+        {description && <p className="mt-1 max-w-3xl text-[13px] leading-snug text-muted-foreground">{description}</p>}
+      </div>
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+    </div>
+  );
+}

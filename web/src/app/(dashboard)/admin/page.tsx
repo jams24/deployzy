@@ -14,6 +14,7 @@ import { SuspendDialog, type SuspendRequest } from "@/components/admin/suspend-d
 import type { EmailAnalytics as EmailAnalyticsData } from "@/components/admin/email-validator-dashboard";
 import { AnnouncementAdmin } from "@/components/admin/announcement-admin";
 import { ReservedNamesAdmin } from "@/components/admin/reserved-names-admin";
+import { AdminSectionHeader } from "@/components/admin/dash-kit";
 import {
   Users, Globe, Activity, Search, Trash2, Shield, Crown,
   Server, Plus, Loader2, Rocket, BarChart3, Database, Link2,
@@ -2292,11 +2293,12 @@ export default function AdminPage() {
 
       {/* ── IP BANS TAB ──────────────────────────────────────────────────── */}
       {tab === "bans" && (
-        <div className="space-y-5 max-w-3xl">
-          <div>
-            <h2 className="text-lg font-semibold">IP Bans</h2>
-            <p className="text-sm text-muted-foreground">Blocked IPs can&apos;t sign up, sign in, or reach any deployed app through the proxy. Use a trailing dot to ban a range (e.g. <span className="font-mono">203.0.113.</span>).</p>
-          </div>
+        <div className="space-y-5">
+          <AdminSectionHeader
+            icon={Ban}
+            title="IP Bans"
+            description={<>Blocked IPs can’t sign up, sign in, or reach any deployed app through the proxy. Use a trailing dot to ban a range (e.g. <span className="font-mono">203.0.113.</span>).</>}
+          />
 
           <div className="flex gap-2 flex-wrap">
             <input
@@ -2362,16 +2364,17 @@ export default function AdminPage() {
         const shown = abuseReports.filter(r => abuseFilter === "all" || r.status === abuseFilter);
         const openCount = abuseReports.filter(r => r.status === "open").length;
         return (
-        <div className="space-y-5 max-w-3xl">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div>
-              <h2 className="text-lg font-semibold flex items-center gap-2"><Flag className="h-4 w-4 text-red-600 dark:text-red-400" /> Abuse Reports</h2>
-              <p className="text-sm text-muted-foreground">Public reports (via <span className="font-mono">/report</span>) plus automatic proxy-node detections from the scanner.</p>
-            </div>
-            <Button variant="outline" size="sm" onClick={() => { loadAbuseReports(); loadAbuseScan(); }} disabled={abuseLoading} className="gap-1.5">
-              {abuseLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Refresh
-            </Button>
-          </div>
+        <div className="space-y-5">
+          <AdminSectionHeader
+            icon={Flag}
+            title="Abuse Reports"
+            description={<>Public reports (via <span className="font-mono">/report</span>) plus automatic proxy-node detections from the scanner.</>}
+            actions={
+              <Button variant="outline" size="sm" onClick={() => { loadAbuseReports(); loadAbuseScan(); }} disabled={abuseLoading} className="gap-1.5">
+                {abuseLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Refresh
+              </Button>
+            }
+          />
 
           {/* Proxy-node scanner */}
           <div className="surface rounded-[14px] p-4 space-y-3">
@@ -2497,16 +2500,17 @@ export default function AdminPage() {
         const shown = feedback.filter(fb => feedbackFilter === "all" || fb.status === feedbackFilter);
         const openCount = feedback.filter(fb => fb.status === "open").length;
         return (
-        <div className="space-y-5 max-w-3xl">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div>
-              <h2 className="text-lg font-semibold flex items-center gap-2"><LifeBuoy className="h-4 w-4 text-brand" /> Feedback</h2>
-              <p className="text-sm text-muted-foreground">Problem reports from the in-app <span className="font-medium">Report a problem</span> button. Admins are also pinged in the bell and e-mailed at support@deployzy.com.</p>
-            </div>
-            <Button variant="outline" size="sm" onClick={loadFeedback} disabled={feedbackLoading} className="gap-1.5">
-              {feedbackLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Refresh
-            </Button>
-          </div>
+        <div className="space-y-5">
+          <AdminSectionHeader
+            icon={LifeBuoy}
+            title="Feedback"
+            description={<>Problem reports from the in-app <span className="font-medium text-foreground">Report a problem</span> button. Admins are also pinged in the bell and e-mailed at support@deployzy.com.</>}
+            actions={
+              <Button variant="outline" size="sm" onClick={loadFeedback} disabled={feedbackLoading} className="gap-1.5">
+                {feedbackLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Refresh
+              </Button>
+            }
+          />
 
           <div className="flex gap-1.5 flex-wrap">
             {(["open", "resolved", "all"] as const).map((fl) => (
@@ -2547,7 +2551,7 @@ export default function AdminPage() {
             <div className="flex items-center justify-center py-16 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /></div>
           ) : shown.length === 0 ? (
             <div className="surface rounded-[14px] px-4 py-12 text-center text-sm text-muted-foreground">
-              {feedbackFilter === "open" ? "No open reports. \U0001F389" : `No ${feedbackFilter} reports.`}
+              {feedbackFilter === "open" ? "No open reports 🎉" : `No ${feedbackFilter} reports.`}
             </div>
           ) : (
             <div className="space-y-3">
@@ -4004,15 +4008,16 @@ export default function AdminPage() {
       {tab === "sandboxes" && <SandboxesAdmin />}
 
       {tab === "broadcast" && (
-        <div className="max-w-2xl space-y-6">
-          <div>
-            <h3 className="text-sm font-semibold mb-1">Broadcast</h3>
-            <p className="text-xs text-muted-foreground">
-              {bcChannel === "email" && "Send an HTML email to your users via Brevo (from noreply@deployzy.com)."}
-              {bcChannel === "bell" && "Drop a message into every targeted user's in-app notification bell."}
-              {bcChannel === "both" && "Send an email and drop a matching message into the in-app bell."}
-            </p>
-          </div>
+        <div className="space-y-6">
+          <AdminSectionHeader
+            icon={Zap}
+            title="Broadcast"
+            description={
+              bcChannel === "email" ? "Send an HTML email to your users via Brevo (from noreply@deployzy.com)."
+                : bcChannel === "bell" ? "Drop a message into every targeted user’s in-app notification bell."
+                : "Send an email and drop a matching message into the in-app bell."
+            }
+          />
 
           {/* Channel */}
           <div className="space-y-1.5">
@@ -4167,14 +4172,12 @@ export default function AdminPage() {
       )}
 
       {tab === "vpn" && (
-        <div className="max-w-2xl space-y-6">
-          <div>
-            <h3 className="text-sm font-semibold mb-1">VPN Panel — TunnelTweak API</h3>
-            <p className="text-xs text-muted-foreground">
-              Deployzy resells the TunnelTweak (TuTBot) installer as a white-label VPN panel. Paste the reseller
-              API key here — it authenticates every VPN install and SSH/V2Ray account created on the site.
-            </p>
-          </div>
+        <div className="space-y-6">
+          <AdminSectionHeader
+            icon={Globe}
+            title="VPN Panel — TunnelTweak API"
+            description="Deployzy resells the TunnelTweak (TuTBot) installer as a white-label VPN panel. Paste the reseller API key here — it authenticates every VPN install and SSH/V2Ray account created on the site."
+          />
 
           <div className="space-y-4 surface rounded-[14px] p-5">
             <div className="space-y-1.5">

@@ -147,9 +147,9 @@ function TrialPanel({ onChanged }: { onChanged: () => void }) {
             aria-label="Free sandbox trial"
             disabled={saving}
             onClick={() => (cfg.enabled ? setConfirmOff(true) : save({ enabled: true }))}
-            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${cfg.enabled ? "bg-emerald-500" : "bg-foreground/20"}`}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors disabled:opacity-50 ${cfg.enabled ? "bg-emerald-500" : "bg-foreground/20"}`}
           >
-            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${cfg.enabled ? "translate-x-[22px]" : "translate-x-0.5"}`} />
+            <span aria-hidden className={`block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${cfg.enabled ? "translate-x-5" : "translate-x-0"}`} />
           </button>
         )}
       </div>
