@@ -119,6 +119,7 @@ func (s *Server) handleAIAgentStream(w http.ResponseWriter, r *http.Request) {
 
 	ctx := withAIBillEngineModel(r.Context(), u, "agent", "", req.Engine, req.Model)
 
+	turnStart := time.Now()
 	res := s.agentLoop(ctx, u, msgs, emit, agentLoopOpts{AllowCreate: true, MaxRedeploys: 2})
 	streamText(res.Text, emit)
 
@@ -127,16 +128,17 @@ func (s *Server) handleAIAgentStream(w http.ResponseWriter, r *http.Request) {
 	// redeploy — then we stream that build too (no further rounds).
 	if res.Touched != "" {
 		if p := s.findUserProject(ctx, u.ID, res.Touched); p != nil {
-			ok, tail := s.streamBuildToChat(ctx, p.ID, emit)
+			ok, tail := s.streamBuildToChat(ctx, p.ID, turnStart, emit)
 			if !ok && tail != "" && ctx.Err() == nil {
 				follow := append(res.Msgs,
 					map[string]any{"role": "assistant", "content": res.Text},
 					map[string]any{"role": "user", "content": agentDiagnosePrompt(p.Subdomain, tail)})
+				diagStart := time.Now()
 				diag := s.agentLoop(ctx, u, follow, emit, agentLoopOpts{MaxSteps: 6, AllowCreate: false, MaxRedeploys: 1})
 				streamText(diag.Text, emit)
 				if diag.Touched != "" {
 					if p2 := s.findUserProject(ctx, u.ID, diag.Touched); p2 != nil {
-						s.streamBuildToChat(ctx, p2.ID, emit)
+						s.streamBuildToChat(ctx, p2.ID, diagStart, emit)
 					}
 				}
 			}
@@ -182,7 +184,7 @@ func streamText(text string, emit func(string, any)) {
 // crashed) or it times out. This is what surfaces the agent's self-repair
 // ("🤖 Build failed — AI is analysing…", "🤖 Applied a fix — redeploying…") in
 // the chat, not just on the project page.
-func (s *Server) streamBuildToChat(ctx context.Context, projectID string, emit func(string, any)) (bool, string) {
+func (s *Server) streamBuildToChat(ctx context.Context, projectID string, since time.Time, emit func(string, any)) (bool, string) {
 	emit("build_log", map[string]string{"line": "Starting deployment…", "level": "deploy"})
 	// note narrates in the agent's own voice (rendered as assistant text), once each.
 	narrated := map[string]bool{}
@@ -194,9 +196,17 @@ func (s *Server) streamBuildToChat(ctx context.Context, projectID string, emit f
 		emit("note", map[string]string{"text": text})
 	}
 
-	seen := map[string]bool{}
-	// Long enough to cover a failed build + AI repair + a second full build.
-	deadline := time.Now().Add(8 * time.Minute)
+	// deploy_logs keeps history across deploys, so only lines written since
+	// this deploy was triggered belong to it.
+	since = since.Add(-2 * time.Second)
+	seen := map[int64]bool{}
+	start := time.Now()
+	// The window slides: every new line buys more time (a failed build + up
+	// to 3 AI repair rounds can take a while), but never past hardStop.
+	hardStop := start.Add(20 * time.Minute)
+	deadline := start.Add(8 * time.Minute)
+	sawBuilding, deployed := false, false
+	var fresh []db.DeployLog
 
 	for time.Now().Before(deadline) {
 		select {
@@ -204,55 +214,106 @@ func (s *Server) streamBuildToChat(ctx context.Context, projectID string, emit f
 			return false, ""
 		default:
 		}
-		// Fetch a WIDE window: a Next.js/web build emits hundreds of lines, so an
-		// 80-line window slides past the "🤖 Build failed / Applied a fix" repair
-		// markers before we can emit them — the chat then misses the self-repair
-		// progression the project page shows. 600 keeps the whole run in view.
 		logs, _ := s.db.GetDeployLogs(ctx, projectID, 600)
-		// logs are newest-first; walk oldest-first and emit unseen lines
-		for i := len(logs) - 1; i >= 0; i-- {
-			l := logs[i]
-			key := l.CreatedAt.String() + l.Message
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-			emit("build_log", map[string]string{"line": l.Message, "level": l.Level})
-
-			// Narrate key moments in the agent's voice as they happen.
-			low := strings.ToLower(l.Message)
-			switch {
-			case strings.HasPrefix(l.Message, "🤖 Build failed") || (l.Level == "error" && strings.Contains(low, "build failed")):
-				note("fixing", "\n\n⚠️ The build failed — I'm reading the error and fixing the code now…")
-			case strings.HasPrefix(l.Message, "🤖 Applied a fix"):
-				note("applied", "\n🔧 Applied a fix — redeploying…")
+		fresh = fresh[:0]
+		for _, l := range logs { // newest-first
+			if !l.CreatedAt.Before(since) {
+				fresh = append(fresh, l)
 			}
 		}
-		if p, _ := s.db.GetProject(ctx, projectID); p != nil {
-			switch p.Status {
-			case "running":
-				if narrated["fixing"] {
-					note("fixed", "\n\n✅ Got it working and deployed it.")
+		progressed := false
+		for i := len(fresh) - 1; i >= 0; i-- {
+			l := fresh[i]
+			if seen[l.ID] {
+				continue
+			}
+			seen[l.ID] = true
+			progressed = true
+			emit("build_log", map[string]string{"line": l.Message, "level": l.Level})
+			switch {
+			case l.Level == "deploy" && strings.HasPrefix(l.Message, "Deployed at "):
+				deployed = true
+			case strings.HasPrefix(l.Message, "🤖 Build failed"):
+				// The builder's own repair loop; narrate each attempt once.
+				note(l.Message, "\n\nThe build failed — I'm reading the error and fixing the code ("+attemptOf(l.Message)+")…")
+			case strings.HasPrefix(l.Message, "🤖 Applied a fix"):
+				note(l.Message+fmt.Sprint(l.ID), "\nApplied a fix — rebuilding.")
+			}
+		}
+		if progressed {
+			deadline = time.Now().Add(8 * time.Minute)
+			if deadline.After(hardStop) {
+				deadline = hardStop
+			}
+		}
+
+		p, _ := s.db.GetProject(ctx, projectID)
+		_, repairing := codegenRepairing.Load(projectID)
+		if p != nil && p.Status == "building" {
+			sawBuilding = true
+		}
+		// Wait until the deploy has visibly started (or had ample time to),
+		// and until any AI repair loop has finished, before calling it.
+		settled := sawBuilding || deployed || time.Since(start) > 20*time.Second
+		if p != nil && settled && !repairing && p.Status != "building" {
+			url := fmt.Sprintf("https://%s.%s", p.Subdomain, s.deployer.AppDomain)
+			switch {
+			case p.Status == "running" && (deployed || !sawBuilding && !hasError(fresh)):
+				if narratedPrefix(narrated, "🤖 Build failed") {
+					note("fixed", "\n\nFixed it — the app is deployed.")
 				}
-				emit("build_status", map[string]any{"ok": true,
-					"url": fmt.Sprintf("https://%s.%s", p.Subdomain, s.deployer.AppDomain)})
+				emit("build_status", map[string]any{"ok": true, "url": url})
 				return true, ""
-			case "failed", "crashed":
-				errLine := ""
-				for _, l := range logs {
-					if l.Level == "error" {
-						errLine = l.Message
-						break
-					}
-				}
-				emit("build_status", map[string]any{"ok": false, "error": errLine})
-				return false, buildFailureTail(logs)
+			case p.Status == "running":
+				// A failed redeploy rolls back: status says running, but it's
+				// the previous version still serving.
+				emit("build_status", map[string]any{"ok": false, "error": firstError(fresh) + " (the previous version is still serving)"})
+				return false, buildFailureTail(fresh)
+			case p.Status == "failed" || p.Status == "crashed" || p.Status == "stopped":
+				emit("build_status", map[string]any{"ok": false, "error": firstError(fresh)})
+				return false, buildFailureTail(fresh)
 			}
 		}
 		time.Sleep(1500 * time.Millisecond)
 	}
 	emit("build_status", map[string]any{"ok": false, "error": "timed out waiting for the build"})
 	return false, ""
+}
+
+func attemptOf(msg string) string {
+	if i := strings.Index(msg, "attempt "); i >= 0 {
+		rest := msg[i:]
+		if j := strings.Index(rest, ")"); j > 0 {
+			return rest[:j]
+		}
+	}
+	return "attempt"
+}
+
+func narratedPrefix(m map[string]bool, prefix string) bool {
+	for k := range m {
+		if strings.HasPrefix(k, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasError(logs []db.DeployLog) bool { return firstError(logs) != "" }
+
+// firstError is the newest error line, preferring the "Build failed:" headline.
+func firstError(logs []db.DeployLog) string {
+	for _, l := range logs {
+		if l.Level == "error" && strings.HasPrefix(l.Message, "Build failed") {
+			return l.Message
+		}
+	}
+	for _, l := range logs {
+		if l.Level == "error" {
+			return l.Message
+		}
+	}
+	return ""
 }
 
 // buildFailureTail returns the last ~40 log lines (oldest first) of a failed

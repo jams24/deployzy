@@ -10,7 +10,9 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/serverme/serverme/server/internal/auth"
@@ -70,7 +72,7 @@ HARD RULES:
 - ORDER THE DOCKERFILE FOR LAYER CACHING (fast rebuilds): copy ONLY the dependency manifest first, install deps, THEN copy the rest of the source. e.g. Node: "COPY package*.json ./" → "RUN npm install" → "COPY . ." → build. Python: "COPY requirements.txt ./" → "RUN pip install -r requirements.txt" → "COPY . .". Never "COPY . ." before installing deps — it busts the cache on every code change and makes rebuilds slow.
 - Include a real dependency manifest: package.json (TypeScript) or requirements.txt (Python), with REAL, existing, pinned versions. Do not invent packages.
 - TYPESCRIPT BUILD RELIABILITY (avoids the most common build failures): include a tsconfig.json that sets "skipLibCheck": true, "esModuleInterop": true, "noImplicitAny": false, "strict": false, "moduleResolution": "node", "target": "ES2020", "module": "commonjs", and "outDir": "dist". For EVERY JS library you import that ships without built-in types (jsonwebtoken, cors, bcryptjs, express, morgan, cookie-parser, multer, etc.), add the matching @types/* package to devDependencies — or, when in doubt, keep the tsconfig above which tolerates missing declarations. Never let a missing type declaration fail the build.
-- HTTP APIs / microservices: listen on 0.0.0.0, read the PORT env var, default 3000, and EXPOSE 3000 in the Dockerfile.
+- HTTP APIs / microservices: listen on 0.0.0.0, read the PORT env var, default 3000, and EXPOSE 3000 in the Dockerfile. In TypeScript the port MUST be a number: "const PORT = Number(process.env.PORT) || 3000;" then "app.listen(PORT, '0.0.0.0', ...)". Never pass "process.env.PORT || 3000" (type string | number) to listen() with a host argument — it fails tsc with "No overload matches this call".
 - Bots (Telegram/Discord) and workers: no HTTP port needed; the Dockerfile just runs the long-lived process (use polling for bots, not webhooks).
 
 WEB APPS (websites, stores, landing pages, dashboards, admin panels) — when the request is for something a person opens in a BROWSER:
@@ -273,6 +275,7 @@ func validateCodegen(res *codegenResult) error {
 
 // stageCodegenFiles writes an arbitrary file set as the upload build context.
 func stageCodegenFiles(projectID string, files []codegenFile) error {
+	files = normalizeCodegenFiles(files)
 	if err := os.MkdirAll("/tmp/serverme-uploads", 0o755); err != nil {
 		return err
 	}
@@ -428,6 +431,7 @@ func (s *Server) buildCodegen(w http.ResponseWriter, r *http.Request, u *auth.Au
 	for _, f := range res.Files {
 		files[f.Path] = f.Content
 	}
+	codegenRepairing.Store(project.ID, true)
 	go s.deployWithRepair(project, files, prompt)
 
 	writeJSON(w, http.StatusAccepted, map[string]any{
@@ -488,6 +492,7 @@ func (s *Server) handleAIDeploy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "no staged build found — generate again")
 		return
 	}
+	codegenRepairing.Store(project.ID, true)
 	go s.deployWithRepair(project, files, req.Prompt)
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "deploying"})
 }
@@ -609,6 +614,7 @@ func (s *Server) handleAIEdit(w http.ResponseWriter, r *http.Request) {
 		newFiles[f.Path] = f.Content
 	}
 	s.db.AddDeployLog(r.Context(), project.ID, "🤖 Applying your change and redeploying…", "build")
+	codegenRepairing.Store(project.ID, true)
 	go s.deployWithRepair(project, newFiles, req.Instruction)
 
 	writeJSON(w, http.StatusAccepted, map[string]any{
@@ -622,6 +628,8 @@ func (s *Server) handleAIEdit(w http.ResponseWriter, r *http.Request) {
 // deployWithRepair deploys and, if the build fails, sends the logs + files back
 // to DeepSeek for a fix, up to maxRepairRounds. This is the self-debugging loop.
 func (s *Server) deployWithRepair(project *db.Project, files map[string]string, prompt string) {
+	codegenRepairing.Store(project.ID, true)
+	defer codegenRepairing.Delete(project.ID)
 	ctx := withAIBill(context.Background(), userFromID(project.UserID), "build", project.ID)
 	key := s.llm(ctx).Key
 
@@ -665,4 +673,49 @@ func tailString(s string, n int) string {
 		return s
 	}
 	return "…\n" + s[len(s)-n:]
+}
+
+// codegenRepairing marks projects whose deployWithRepair loop is still running,
+// so the chat's build watcher doesn't report the first failed attempt as final
+// (and the agent doesn't start a second, competing fix).
+var codegenRepairing sync.Map
+
+// portEnvFallback matches "process.env.PORT || 3000" / "?? 3000".
+var portEnvFallback = regexp.MustCompile(`process\.env\.PORT\s*(\|\||\?\?)\s*(\d{2,5})\b`)
+
+// normalizeCodegenFiles applies deterministic fixes for mistakes the model
+// keeps making, before a build ever runs. Today: a string|number port passed
+// to listen(port, host, cb) fails tsc ("No overload matches this call").
+func normalizeCodegenFiles(files []codegenFile) []codegenFile {
+	out := make([]codegenFile, len(files))
+	for i, f := range files {
+		out[i] = f
+		if strings.HasSuffix(f.Path, ".ts") && !strings.HasSuffix(f.Path, ".d.ts") {
+			out[i].Content = fixPortFallback(f.Content)
+		}
+	}
+	return out
+}
+
+func fixPortFallback(src string) string {
+	locs := portEnvFallback.FindAllStringSubmatchIndex(src, -1)
+	if len(locs) == 0 {
+		return src
+	}
+	var b strings.Builder
+	last := 0
+	for _, m := range locs {
+		start, end := m[0], m[1]
+		before := strings.TrimRight(src[:start], " \t")
+		// Already converted by the model (Number(...), parseInt(...)): leave it.
+		if strings.HasSuffix(before, "Number(") || strings.HasSuffix(before, "parseInt(") ||
+			strings.HasSuffix(before, "parseFloat(") || strings.HasSuffix(before, "String(") || strings.HasSuffix(before, "+") {
+			continue
+		}
+		b.WriteString(src[last:start])
+		b.WriteString("(Number(process.env.PORT) || " + src[m[4]:m[5]] + ")")
+		last = end
+	}
+	b.WriteString(src[last:])
+	return b.String()
 }

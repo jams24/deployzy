@@ -252,6 +252,7 @@ func (s *Server) runAgentTool(ctx context.Context, u *auth.AuthenticatedUser, na
 		for _, f := range res.Files {
 			nf[f.Path] = f.Content
 		}
+		codegenRepairing.Store(p.ID, true)
 		go s.deployWithRepair(p, nf, instr)
 		return jsonStr(map[string]any{"status": "editing_and_redeploying", "project": p.Subdomain,
 			"url": fmt.Sprintf("https://%s.%s", p.Subdomain, s.deployer.AppDomain)})
@@ -405,6 +406,7 @@ func (s *Server) agentBuildProject(ctx context.Context, u *auth.AuthenticatedUse
 	for _, f := range res.Files {
 		files[f.Path] = f.Content
 	}
+	codegenRepairing.Store(project.ID, true)
 	go s.deployWithRepair(project, files, desc)
 	return jsonStr(map[string]any{"status": "deploying", "project": sub, "url": url, "summary": res.Summary})
 }

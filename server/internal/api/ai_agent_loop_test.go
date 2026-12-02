@@ -43,3 +43,18 @@ func TestAgentStepLabel(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestFixPortFallback(t *testing.T) {
+	cases := map[string]string{
+		`const PORT = process.env.PORT || 3000;`:            `const PORT = (Number(process.env.PORT) || 3000);`,
+		`const PORT = process.env.PORT ?? 8080;`:            `const PORT = (Number(process.env.PORT) || 8080);`,
+		`const PORT = Number(process.env.PORT || 3000);`:    `const PORT = Number(process.env.PORT || 3000);`,
+		`const p = parseInt(process.env.PORT || "3000", 10)`: `const p = parseInt(process.env.PORT || "3000", 10)`,
+		`app.listen(process.env.PORT || 3000, "0.0.0.0")`:    `app.listen((Number(process.env.PORT) || 3000), "0.0.0.0")`,
+	}
+	for in, want := range cases {
+		if got := fixPortFallback(in); got != want {
+			t.Errorf("\n in: %s\ngot: %s\nwant: %s", in, got, want)
+		}
+	}
+}
