@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -78,13 +79,25 @@ func (s *Server) sandboxAIEnv(ctx context.Context, sb *db.Sandbox) map[string]st
 	base := "https://api." + s.baseDomain() + "/api/v1/ai/sandbox"
 	tok := s.sandboxAIToken(sb.ID)
 	env := map[string]string{"DEPLOYZY_AI_GATEWAY": base, "DEPLOYZY_AI_TOKEN": tok}
-	if _, ok := s.db.GetUserAIKeyExact(ctx, sb.UserID, "anthropic"); ok {
-		env["ANTHROPIC_BASE_URL"] = base + "/anthropic"
-		env["ANTHROPIC_API_KEY"] = tok
+	keys, _ := s.db.ListUserAIKeys(ctx, sb.UserID)
+	var routed []string
+	for _, k := range keys {
+		if _, ok := sbxUpstreams[k.Provider]; ok {
+			routed = append(routed, k.Provider)
+		}
+		switch k.Provider {
+		case "anthropic": // Claude Code
+			env["ANTHROPIC_BASE_URL"] = base + "/anthropic"
+			env["ANTHROPIC_API_KEY"] = tok
+		case "openai": // Codex
+			env["OPENAI_BASE_URL"] = base + "/openai/v1"
+			env["OPENAI_API_KEY"] = tok
+		}
 	}
-	if _, ok := s.db.GetUserAIKeyExact(ctx, sb.UserID, "openai"); ok {
-		env["OPENAI_BASE_URL"] = base + "/openai/v1"
-		env["OPENAI_API_KEY"] = tok
+	// opencode: the image's shim writes /etc/opencode/opencode.json for these.
+	if len(routed) > 0 {
+		sort.Strings(routed)
+		env["DEPLOYZY_AI_PROVIDERS"] = strings.Join(routed, ",")
 	}
 	return env
 }

@@ -1,0 +1,26 @@
+#!/usr/bin/env node
+// Writes /etc/opencode/opencode.json so opencode reaches every provider the
+// user saved a key for in Deployzy through the sandbox AI gateway. The token
+// and gateway stay as {env:…} references — nothing secret is written. opencode
+// merges this system file with the user's own config.
+const fs = require("fs");
+const gw = process.env.DEPLOYZY_AI_GATEWAY, tok = process.env.DEPLOYZY_AI_TOKEN;
+const routed = (process.env.DEPLOYZY_AI_PROVIDERS || "").split(",").map((s) => s.trim()).filter(Boolean);
+const file = "/etc/opencode/opencode.json";
+if (!gw || !tok || routed.length === 0) {
+  try { fs.unlinkSync(file); } catch {}
+  process.exit(0);
+}
+// Deployzy gateway id → [opencode provider id, path under the gateway].
+const MAP = {
+  anthropic: ["anthropic", "anthropic/v1"], openai: ["openai", "openai/v1"],
+  deepseek: ["deepseek", "deepseek/v1"], xai: ["xai", "xai/v1"], groq: ["groq", "groq/v1"],
+  mistral: ["mistral", "mistral/v1"], moonshot: ["moonshotai", "moonshot/v1"],
+};
+const provider = {};
+for (const id of routed) {
+  const m = MAP[id];
+  if (m) provider[m[0]] = { options: { baseURL: `{env:DEPLOYZY_AI_GATEWAY}/${m[1]}`, apiKey: "{env:DEPLOYZY_AI_TOKEN}" } };
+}
+fs.mkdirSync("/etc/opencode", { recursive: true });
+fs.writeFileSync(file, JSON.stringify({ $schema: "https://opencode.ai/config.json", provider }, null, 2) + "\n");

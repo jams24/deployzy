@@ -523,6 +523,11 @@ function AgentKeys() {
     return () => { live = false; };
   }, []);
 
+  const OPENCODE_LABELS: Record<string, string> = {
+    anthropic: "Anthropic", openai: "OpenAI", deepseek: "DeepSeek", xai: "xAI", groq: "Groq", mistral: "Mistral", moonshot: "Moonshot",
+  };
+  const opencodeKeys = (keys || []).map((k) => OPENCODE_LABELS[k.provider]).filter(Boolean);
+
   async function save(provider: string) {
     setBusy(true); setErr("");
     try {
@@ -574,9 +579,16 @@ function AgentKeys() {
           );
         })}
       </div>
+      <div className="mt-1.5 flex items-center gap-2 text-[12.5px]">
+        <span className={`h-1.5 w-1.5 rounded-full ${opencodeKeys.length ? "bg-[var(--dz-live)]" : "bg-foreground/20"}`} />
+        <span className="font-medium">opencode</span>
+        <span className="min-w-0 truncate text-muted-foreground">
+          · {keys === null ? "…" : opencodeKeys.length ? opencodeKeys.join(", ") : "any key below, or DeepSeek, xAI, Groq, Mistral, Moonshot"}
+        </span>
+      </div>
       {err && <p className="mt-2 text-[11.5px] text-rose-500">{err}</p>}
       <p className="mt-2.5 text-[11.5px] leading-snug text-muted-foreground">
-        Saved keys stay encrypted on Deployzy. The sandbox gets a token that only works while it runs, so your real key is never inside it. These are the same keys the Deployzy AI agent uses (<Link href="/api-keys" className="underline underline-offset-2">manage</Link>).
+        Saved keys stay encrypted on Deployzy. The sandbox gets a token that only works while it runs, so your real key is never inside it. These are the same keys the Deployzy AI agent uses (<Link href="/api-keys" className="underline underline-offset-2">manage or add DeepSeek, xAI, Groq…</Link>).
         No key? Sign in from the shell with <span className="font-mono">claude</span> or <span className="font-mono">codex login</span>.
       </p>
     </div>

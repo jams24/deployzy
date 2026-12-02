@@ -18,6 +18,11 @@ ENV IS_SANDBOX=1 \
     PIP_BREAK_SYSTEM_PACKAGES=1 \
     EDITOR=nano
 
+# opencode: route saved Deployzy keys through the gateway (shim wins on PATH).
+COPY dz-opencode-config /usr/local/bin/dz-opencode-config
+COPY opencode-shim /usr/local/sbin/opencode
+RUN chmod 755 /usr/local/bin/dz-opencode-config /usr/local/sbin/opencode
+
 COPY motd.sh /etc/profile.d/deployzy-motd.sh
 RUN printf '\n[ -n "$PS1" ] && [ -z "$DZ_MOTD_SHOWN" ] && . /etc/profile.d/deployzy-motd.sh\n' >> /etc/bash.bashrc
 
